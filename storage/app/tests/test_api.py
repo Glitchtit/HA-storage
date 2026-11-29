@@ -2514,6 +2514,73 @@ class TestShoppingReconcile:
                         json={"matches": [self._match(item["id"], bought, 1)]}).json()
         assert r["applied"] == [] and r["skipped"] == [item["id"]]
 
+    # --- unit conversion (0.31.2) ---
+    def test_match_in_other_unit_without_pack_size_clears_row(self, monkeypatch):
+        """A 400 g row matched by one unconverted pack (kpl) clears whole: the
+        proposal carries the bought amount and apply can't convert it, so the
+        row is satisfied instead of left at 399 g."""
+        self._clear_all()
+        u = self._units()
+        g, kpl = u["g"], u["kpl"]
+        listed = client.post("/api/products",
+                             json={"name": f"MeatA_{id(self)}", "unit_id": g}).json()["id"]
+        bought = client.post("/api/products",
+                             json={"name": f"MeatB_{id(self)}", "unit_id": kpl}).json()["id"]
+        item = client.post("/api/shopping-list",
+                           json={"product_id": listed, "amount": 400, "unit_id": g}).json()
+        monkeypatch.setattr("routers.shopping.call_ai_json",
+                            lambda *a, **k: [{"shopping_row_id": item["id"],
+                                              "bought_product_id": bought,
+                                              "confidence": "high"}])
+        r = client.post("/api/shopping-list/reconcile",
+                        json={"basket": [{"product_id": bought, "amount": 1}]}).json()
+        assert r["proposals"][0]["amount"] == 1  # bought amount, bought product's unit
+        client.post("/api/shopping-list/reconcile/apply",
+                    json={"matches": r["proposals"]})
+        assert self._rows(listed) == []
+
+    def test_match_converts_pack_size_into_row_unit(self, monkeypatch):
+        """A bought pack with a known content (1 kpl = 400 g) covers 400 g of a
+        600 g row, leaving 200 g — not a raw 1 subtracted from 600."""
+        self._clear_all()
+        u = self._units()
+        g, kpl = u["g"], u["kpl"]
+        listed = client.post("/api/products",
+                             json={"name": f"FlourA_{id(self)}", "unit_id": g}).json()["id"]
+        bought = client.post("/api/products",
+                             json={"name": f"FlourB_{id(self)}", "unit_id": kpl,
+                                   "content_amount": 400, "content_unit_id": g}).json()["id"]
+        item = client.post("/api/shopping-list",
+                           json={"product_id": listed, "amount": 600, "unit_id": g}).json()
+        monkeypatch.setattr("routers.shopping.call_ai_json",
+                            lambda *a, **k: [{"shopping_row_id": item["id"],
+                                              "bought_product_id": bought,
+                                              "confidence": "high"}])
+        r = client.post("/api/shopping-list/reconcile",
+                        json={"basket": [{"product_id": bought, "amount": 1}]}).json()
+        assert r["proposals"][0]["amount"] == 1
+        client.post("/api/shopping-list/reconcile/apply",
+                    json={"matches": r["proposals"]})
+        assert self._rows(listed)[0]["amount"] == 200
+
+    def test_match_same_unit_decrements(self, monkeypatch):
+        """Two kpl listed, one kpl bought: proposal is the bought amount (1) and
+        apply decrements the 2 kpl row to 1."""
+        self._clear_all()
+        listed = self._product(f"EggsA_{id(self)}")
+        bought = self._product(f"EggsB_{id(self)}")
+        item = self._add(listed, amount=2)
+        monkeypatch.setattr("routers.shopping.call_ai_json",
+                            lambda *a, **k: [{"shopping_row_id": item["id"],
+                                              "bought_product_id": bought,
+                                              "confidence": "high"}])
+        r = client.post("/api/shopping-list/reconcile",
+                        json={"basket": [{"product_id": bought, "amount": 1}]}).json()
+        assert r["proposals"][0]["amount"] == 1
+        client.post("/api/shopping-list/reconcile/apply",
+                    json={"matches": r["proposals"]})
+        assert self._rows(listed)[0]["amount"] == 1
+
 
 # ── Finance stats (stock value + purchase costs) ───────────────────────────
 
