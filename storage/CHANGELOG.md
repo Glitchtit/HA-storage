@@ -1,3 +1,7 @@
+## 0.31.2
+
+- The end-of-trip match now clears the shopping-list row in the row's own unit: a 400 g row matched by one pack is cleared, not left at 399 g. A bought pack with a known size (1 kpl = 400 g) covers 400 g of a 600 g row, leaving 200 g
+
 ## 0.31.1
 
 - Undoing a voice add now puts back the shopping-list rows the purchase ticked off, the same way swiping away a mis-scan in Stock does. The new `POST /api/stock/{stock_id}/undo-add` removes the lot, its purchase record and restores the list rows in one step; it is refused once some of the lot was used or if it was added more than an hour ago (`within_minutes`)

@@ -190,43 +190,42 @@ def sync_auto_shopping(conn) -> dict:
     return {"added": added, "removed": removed, "updated": updated}
 
 
-def _decrement_rows(conn, rows, amount: float) -> list[int]:
-    """Subtract `amount` across `rows` oldest-first, spilling leftover into the
-    next row. A row whose new amount is `<= _AMOUNT_EPSILON` is hard-deleted;
-    others are updated in place. `rows` are sqlite Rows with `id` and `amount`.
-
-    Does NOT commit — the caller owns the transaction (lets the reconcile-apply
-    path batch many decrements into one commit). Returns affected row ids.
-    """
-    remaining = float(amount)
-    affected: list[int] = []
-    for row in rows:
-        if remaining <= 0:
-            break
-        new_amount = float(row["amount"]) - remaining
-        if new_amount <= _AMOUNT_EPSILON:
-            conn.execute("DELETE FROM shopping_list WHERE id = ?", (row["id"],))
-            remaining = -new_amount  # spill leftover into next row
-        else:
-            conn.execute(
-                "UPDATE shopping_list SET amount = ? WHERE id = ?",
-                (new_amount, row["id"]),
-            )
-            remaining = 0
-        affected.append(row["id"])
-    return affected
-
-
-def _decrement_one_row(conn, row_id: int, amount: float) -> int | None:
-    """Decrement a single non-done shopping row by `amount`. Returns the row id
-    if it was touched, else None (row gone / already done). Does NOT commit."""
+def _take_bought_from_row(conn, cat: Catalog, row_id: int,
+                          bought_product_id: int, amount: float) -> int | None:
+    """Fulfil one open shopping row with a bought product, in the row's own
+    unit. The bought amount is converted into the row's unit exactly as
+    apply_purchase does; a row it cannot be converted into (no pack size,
+    unknown unit) is satisfied whole rather than under-filled. Returns the row
+    id if it was touched, else None (row gone / already done). Does NOT commit
+    — the caller owns the transaction."""
     row = conn.execute(
-        "SELECT id, amount FROM shopping_list WHERE id = ? AND done = 0", (row_id,)
+        "SELECT id, product_id, unit_id, amount FROM shopping_list WHERE id = ? AND done = 0",
+        (row_id,),
     ).fetchone()
     if not row:
         return None
-    affected = _decrement_rows(conn, [row], amount)
-    return affected[0] if affected else None
+    need = float(row["amount"])
+    product = cat.product(bought_product_id)
+    unit = cat.unit(product["unit_id"]) if product is not None else None
+    side = row_unit(cat, row["product_id"], row["unit_id"])
+    conv = (
+        convert(amount, unit, side[0], cat.facts(bought_product_id),
+                from_dim=cat.stock_dim(bought_product_id, unit), to_dim=side[1])
+        if side is not None and unit is not None else None
+    )
+    if conv is None or conv.amount <= _AMOUNT_EPSILON:
+        taken = need
+    else:
+        taken = min(need, conv.amount)
+    remaining = round(need - taken, 3)
+    if remaining <= 0:
+        conn.execute("DELETE FROM shopping_list WHERE id = ?", (row["id"],))
+    else:
+        conn.execute(
+            "UPDATE shopping_list SET amount = ? WHERE id = ?",
+            (remaining, row["id"]),
+        )
+    return row["id"]
 
 
 def consume_shopping_for_purchase(
@@ -409,7 +408,7 @@ def reconcile_shopping(body: ReconcileRequest):
 
     rows = conn.execute(
         """
-        SELECT s.id, s.product_id, s.amount,
+        SELECT s.id, s.product_id, s.amount, s.unit_id,
                COALESCE(s.ha_item_name, p.name) AS name
         FROM shopping_list s
         LEFT JOIN products p ON p.id = s.product_id
@@ -429,12 +428,14 @@ def reconcile_shopping(body: ReconcileRequest):
             continue
         basket_amounts[it.product_id] = basket_amounts.get(it.product_id, 0.0) + float(it.amount)
 
-    # Resolve names; drop products we can't name (nothing to match on).
+    # Resolve names and units; drop products we can't name (nothing to match on).
     bought_names: dict[int, str] = {}
+    bought_units: dict[int, int | None] = {}
     for pid in list(basket_amounts):
-        prow = conn.execute("SELECT name FROM products WHERE id = ?", (pid,)).fetchone()
+        prow = conn.execute("SELECT name, unit_id FROM products WHERE id = ?", (pid,)).fetchone()
         if prow and prow["name"]:
             bought_names[pid] = prow["name"]
+            bought_units[pid] = prow["unit_id"]
         else:
             del basket_amounts[pid]
     if not basket_amounts:
@@ -460,6 +461,7 @@ def reconcile_shopping(body: ReconcileRequest):
         log.warning("Reconcile AI returned %s, expected list.", type(result).__name__)
         return {"proposals": [], "ai_available": True}
 
+    cat = Catalog(conn)
     row_by_id = {r["id"]: r for r in rows}
     row_need = {r["id"]: float(r["amount"]) for r in rows}
     used_rows: set[int] = set()
@@ -481,7 +483,14 @@ def reconcile_shopping(body: ReconcileRequest):
             continue
         if srid in used_rows or bpid in used_bought:
             continue
-        take = min(row_need.get(srid, 0.0), basket_amounts.get(bpid, 0.0))
+        # The proposal carries the bought amount in the bought product's own
+        # unit; apply converts it into the row's unit. Clamp to the row's need
+        # only when the two share a unit — otherwise the numbers are not
+        # comparable (a 400 g row is not "1 kpl").
+        take = basket_amounts.get(bpid, 0.0)
+        side = row_unit(cat, row_by_id[srid]["product_id"], row_by_id[srid]["unit_id"])
+        if side is not None and side[0].id == bought_units.get(bpid):
+            take = min(row_need.get(srid, 0.0), take)
         if take <= 0:
             continue
         used_rows.add(srid)
@@ -531,6 +540,7 @@ def reconcile_apply(body: ReconcileApplyRequest):
     from linker import apply_link
 
     conn = _get_db()
+    cat = Catalog(conn)
     applied: list[int] = []
     skipped: list[int] = []
     links_to_apply: list[tuple[int, int]] = []
@@ -538,7 +548,7 @@ def reconcile_apply(body: ReconcileApplyRequest):
         row = conn.execute(
             "SELECT product_id FROM shopping_list WHERE id = ?", (m.shopping_row_id,)
         ).fetchone()
-        touched = _decrement_one_row(conn, m.shopping_row_id, m.amount)
+        touched = _take_bought_from_row(conn, cat, m.shopping_row_id, m.bought_product_id, m.amount)
         if touched is None:
             skipped.append(m.shopping_row_id)
             continue
