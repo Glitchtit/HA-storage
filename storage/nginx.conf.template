@@ -22,6 +22,7 @@ http {
 
     server {
         listen 8099;
+        listen [::]:8099;  # Docker DNS also returns the AAAA address; without this, sibling nginx logs connection-refused before retrying IPv4
         server_name _;
         root /var/www/html;
 

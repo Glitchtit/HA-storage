@@ -1,3 +1,7 @@
+## 0.31.5
+
+- Storage now also answers on its IPv6 address, so Stock, Recipes and Print stop logging "connect() failed (111: Connection refused)" for every API call (the calls were already working over IPv4)
+
 ## 0.31.4
 
 - Security: axios updated in the app (lockfile only): 1.15.0 to 1.22.0, with form-data 4.0.6 and follow-redirects 1.16.3; `npm audit --omit=dev` is clean
