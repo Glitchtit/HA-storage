@@ -7,6 +7,7 @@ fries" as small talk.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import voluptuous as vol
@@ -62,13 +63,17 @@ class OnceTool(ActionTool):
             )
 
     async def async_call(self, hass, tool_input, llm_context):
-        confirmed = bool(tool_input.tool_args.pop("confirmed", False))
-        args = json.dumps(tool_input.tool_args, sort_keys=True, default=str)
+        # A copy: the chat log keeps tool_input, and an assistant reading its own
+        # call back without the flag thinks it forgot it.
+        call_args = dict(tool_input.tool_args)
+        confirmed = bool(call_args.pop("confirmed", False))
+        tool_input = dataclasses.replace(tool_input, tool_args=call_args)
+        args = json.dumps(call_args, sort_keys=True, default=str)
 
         key = f"{self.name} {args}"
         if self._gated and (
             ask := confirm.check(
-                key, confirmed, confirm.summarize(self._action, tool_input.tool_args)
+                key, confirmed, confirm.summarize(self._action, call_args)
             )
         ):
             return ToolResult(data=ask)
