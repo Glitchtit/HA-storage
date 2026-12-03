@@ -39,12 +39,16 @@ SQLite database at `/data/storage.db`.
 ## Build, Test, Lint
 
 ```bash
-# API tests (54 tests)
+# API tests (742 tests)
 cd storage
 python -m pytest app/tests/ -v
 
 # Single test
 python -m pytest app/tests/test_api.py::TestProducts -v
+
+# Integration tests (needs homeassistant + pytest-asyncio)
+cd custom_components/ha_storage/tests
+python -m pytest -q
 
 # Frontend
 cd storage/frontend
@@ -57,7 +61,7 @@ No linter or formatter configured.
 
 ## API Structure
 
-FastAPI app in `app/main.py`. Database in `app/database.py`. Models in `app/models.py`. 11 routers in `app/routers/`:
+FastAPI app in `app/main.py`. Database in `app/database.py`. Models in `app/models.py`. 19 routers in `app/routers/`:
 
 | Router | Endpoints |
 |---|---|
@@ -65,19 +69,25 @@ FastAPI app in `app/main.py`. Database in `app/database.py`. Models in `app/mode
 | `stock.py` | Stock summary, add/consume/open/transfer, FIFO |
 | `barcodes.py` | CRUD barcodes, pack sizes |
 | `units.py` | CRUD units, BFS-based unit conversion resolver |
-| `conversions.py` | CRUD conversions, resolve endpoint |
 | `locations.py` | CRUD locations |
-| `product_groups.py` | CRUD product groups |
 | `recipes.py` | CRUD recipes + ingredients, recipe-to-shopping |
 | `shopping.py` | CRUD shopping list, clear done |
-| `barcode_queue.py` | CRUD barcode queue for asynchronous discovery |
 | `config.py` | Key-value config, AI key endpoint |
 | `files.py` | Product/recipe image upload/download |
 | `migrate.py` | One-shot Grocy → Storage import path (for users coming from a Grocy install) |
+| `ai.py` | AI optimize endpoints: start/poll background jobs, fix-expiry, product-group categories |
+| `bundles.py` | Quick-add shopping bundles — push a named set of products to the shopping list in one tap |
+| `groups.py` | CRUD product groups |
+| `history.py` | Stock history — append-only audit log of stock movements |
+| `ingredients.py` | Ingredient resolver (/ingredients/resolve) and concept maintenance (sweep, repair-units) |
+| `links.py` | Linker: reconcile sweep and link-proposal review queue |
+| `receipts.py` | Receipt OCR: parse a receipt image with vision AI, commit confirmed lines to stock |
+| `stats.py` | Statistics endpoints derived from stock_history |
+| `stores.py` | Store registry (K-group IDs) and per-store product availability |
 
 ## Database Schema
 
-11 tables: products, stock, barcodes, units, unit_conversions, locations, product_groups, recipes, recipe_ingredients, shopping_list, barcode_queue, config
+23 tables: _meta, units, locations, product_groups, products, barcodes, stock, unit_conversions, recipes, recipe_ingredients, product_aliases, sku_searches, recipe_ingredients_backup, shopping_list, barcode_queue, config, stock_history, stores, product_availability, link_proposals, bundles, bundle_items, purchase_clearings
 
 Key design decisions:
 - Single `unit_id` per product (simpler than the multi-unit upstream models we used to follow)
@@ -131,11 +141,12 @@ Frontend source in `storage/frontend/src/`:
 
 ## Versioning
 
-Bump both on user-facing changes:
+Bump the add-on version and changelog on user-facing changes; bump the integration manifest when `custom_components/` changes.
 
 | File | Field |
 |---|---|
 | `storage/config.json` | `"version": "X.Y.Z"` |
 | `storage/CHANGELOG.md` | New `## X.Y.Z` section |
+| `custom_components/ha_storage/manifest.json` | `"version": "X.Y.Z"` (integration version, bumped separately when the integration changes) |
 
 CHANGELOG format: plain `## x.y.z` headers, flat bullet list, no dates, no categories. Newest first.

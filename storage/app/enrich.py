@@ -211,7 +211,7 @@ def _rebase_inherited_stock_dates(
             f"""UPDATE stock SET
                    best_before_days = ?,
                    best_before_date = date(
-                       COALESCE(purchased_date, date(created_at), date('now')),
+                       COALESCE(purchased_date, date(created_at), date('now', 'localtime')),
                        '+' || ? || ' days')
                WHERE product_id = ? AND best_before_days IN ({placeholders})""",
             (new_days, new_days, product_id, *inherited),

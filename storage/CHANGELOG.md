@@ -1,3 +1,7 @@
+## 0.31.3
+
+- "Today" is the local date, not UTC: stock added between midnight and 02:00/03:00 gets today's purchase date and the right best-before, and the expired and use-soon lists no longer lag behind after midnight
+
 ## 0.31.2
 
 - The end-of-trip match now clears the shopping-list row in the row's own unit: a 400 g row matched by one pack is cleared, not left at 399 g. A bought pack with a known size (1 kpl = 400 g) covers 400 g of a 600 g row, leaving 200 g

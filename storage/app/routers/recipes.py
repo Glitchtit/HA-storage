@@ -78,7 +78,7 @@ def suggest_recipes(expiring_within_days: int | None = Query(None, ge=0, le=365)
     if expiring_within_days is not None:
         expiring = {r["product_id"] for r in conn.execute(
             "SELECT DISTINCT product_id FROM stock WHERE amount > 0 AND best_before_date IS NOT NULL "
-            "AND best_before_date <= date('now', ?)", (f"+{expiring_within_days} days",),
+            "AND best_before_date <= date('now', 'localtime', ?)", (f"+{expiring_within_days} days",),
         ).fetchall()}
     uses: dict[int, list[str]] = {}
     if expiring:

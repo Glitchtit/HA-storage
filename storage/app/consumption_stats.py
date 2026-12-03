@@ -289,12 +289,12 @@ def expiring_within(conn, *, days: int = 7) -> list[dict[str, Any]]:
         """
         SELECT s.id AS lot_id, s.product_id, p.name AS product_name,
                s.amount, s.best_before_date,
-               CAST(julianday(s.best_before_date) - julianday(date('now')) AS INTEGER) AS days_left
+               CAST(julianday(s.best_before_date) - julianday(date('now', 'localtime')) AS INTEGER) AS days_left
         FROM stock s
         JOIN products p ON p.id = s.product_id
         WHERE s.amount > 0
           AND s.best_before_date IS NOT NULL
-          AND s.best_before_date <= date('now', '+' || ? || ' days')
+          AND s.best_before_date <= date('now', 'localtime', '+' || ? || ' days')
         ORDER BY
           CASE WHEN s.best_before_date IS NULL THEN 1 ELSE 0 END,
           s.best_before_date ASC,

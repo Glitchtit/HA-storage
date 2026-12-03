@@ -90,11 +90,11 @@ def list_stock_entries(expiring_within_days: int | None = None, expired: bool | 
     where = ["s.amount > 0"]
     params: list = []
     if expired:
-        where.append("s.best_before_date IS NOT NULL AND s.best_before_date < date('now')")
+        where.append("s.best_before_date IS NOT NULL AND s.best_before_date < date('now', 'localtime')")
     elif expiring_within_days is not None:
         where.append(
             "s.best_before_date IS NOT NULL "
-            "AND s.best_before_date <= date('now', '+' || ? || ' days')"
+            "AND s.best_before_date <= date('now', 'localtime', '+' || ? || ' days')"
         )
         params.append(expiring_within_days)
     sql = (
@@ -139,7 +139,7 @@ def add_stock(body: StockAdd):
     # Anchor date: explicit override, else today.
     purchased_date = body.purchased_date
     if not purchased_date:
-        row = conn.execute("SELECT date('now') as d").fetchone()
+        row = conn.execute("SELECT date('now', 'localtime') as d").fetchone()
         purchased_date = row["d"]
 
     # best_before_days is authoritative. If the user supplied a best_before_date,
