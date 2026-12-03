@@ -1,3 +1,7 @@
+## 0.31.4
+
+- Security: axios updated in the app (lockfile only): 1.15.0 to 1.22.0, with form-data 4.0.6 and follow-redirects 1.16.3; `npm audit --omit=dev` is clean
+
 ## 0.31.3
 
 - "Today" is the local date, not UTC: stock added between midnight and 02:00/03:00 gets today's purchase date and the right best-before, and the expired and use-soon lists no longer lag behind after midnight
