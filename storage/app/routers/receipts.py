@@ -101,7 +101,7 @@ def commit_receipt_endpoint(body: ReceiptCommitRequest):
             best_before = None
             if product["default_best_before_days"]:
                 row = conn.execute(
-                    "SELECT date('now', '+' || ? || ' days') AS d",
+                    "SELECT date('now', 'localtime', '+' || ? || ' days') AS d",
                     (product["default_best_before_days"],),
                 ).fetchone()
                 best_before = row["d"]
