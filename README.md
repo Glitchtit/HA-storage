@@ -82,10 +82,14 @@ The integration polls the add-on every 5 minutes and creates:
 | `ha_storage.add_to_shopping_list_by_name` | Adds a product by name, matched against existing products; never creates one |
 | `ha_storage.add_to_shopping_list` | Adds a product by `product_id`, with optional amount, unit and note |
 | `ha_storage.consume_stock` | Uses an amount of a product from stock, oldest lot first |
+| `ha_storage.find_stock` | Looks up what is in stock: which products, how many and where; filter by `name`, `location` or `expiring_within_days` |
+| `ha_storage.add_stock` | Puts a bought or restocked product into stock, matched by its Storage name, with optional amount, location and best-before date |
+| `ha_storage.undo_consume` | Puts back the latest `consume_stock` from the last hour; optionally only for one `product_id` |
+| `ha_storage.undo_add_stock` | Takes stock added in the last hour back out by its `stock_id`, as if it was never bought |
 | `ha_storage.get_weekly_digest` | Returns waste value, expiring lots and predicted runouts, for a notification |
 | `ha_storage.run_optimize` | Starts the AI Optimize job, for all products or a list of IDs |
 
-`add_to_shopping_list_by_name` responds with `status` (`added`, `ambiguous` with candidates, `not_found` or `error`); `get_weekly_digest` always returns the digest as its response.
+`add_to_shopping_list_by_name` responds with `status` (`added`, `ambiguous` with candidates, `not_found` or `error`); `find_stock` responds with one row per product: how many, where, and when known the earliest best-before date; `add_stock` returns the possible products to pick from when the name is not exact; `undo_consume` returns the product and how many were put back; `get_weekly_digest` always returns the digest as its response.
 
 ## 🧩 The family
 
