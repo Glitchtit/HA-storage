@@ -116,6 +116,12 @@ async def test_storage_down_is_an_error_the_assistant_can_read(consume):
         await consume(SimpleNamespace(data={"product_id": 728, "amount": 1}))
 
 
+async def test_a_storage_failure_is_an_error_the_assistant_can_read(consume):
+    _Client.consume_status = 500
+    with pytest.raises(HomeAssistantError, match="Storage did not consume"):
+        await consume(SimpleNamespace(data={"product_id": 728, "amount": 1}))
+
+
 async def test_no_storage_set_up_is_never_a_silent_success(consume, monkeypatch):
     monkeypatch.setattr(services_mod, "_coordinators", lambda hass: [])
     with pytest.raises(HomeAssistantError, match="not set up"):

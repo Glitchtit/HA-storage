@@ -208,7 +208,7 @@ def async_register_services(hass: HomeAssistant) -> None:
                 result = await _post(coord, "/api/stock/consume", payload)
             except httpx.HTTPStatusError as err:
                 if err.response.status_code != 400:
-                    raise
+                    raise HomeAssistantError(f"Storage did not consume the stock: {err}") from err
                 # Storage's 400: there was nothing of it to take.
                 raise ServiceValidationError(
                     f"Nothing consumed: product {payload['product_id']} is not in"
