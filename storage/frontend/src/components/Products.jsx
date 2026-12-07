@@ -28,6 +28,7 @@ import {
 import { mergeConfirmMessage } from '../mergeConfirm';
 import { formatDateTime } from '../datetime';
 import { fmtQty } from '../quantity.js';
+import { visibleProducts } from '../visibleProducts.js';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -1415,7 +1416,6 @@ export default function Products() {
   const loadProducts = useCallback(async () => {
     try {
       const params = {};
-      if (topOnly) params.parent_id = 'null';
       if (filterGroup) params.group_id = filterGroup;
       if (showInactive) params.active_only = false;
       const { data } = await getProducts(params);
@@ -1428,13 +1428,13 @@ export default function Products() {
     } finally {
       setLoading(false);
     }
-  }, [topOnly, filterGroup, showInactive]);
+  }, [filterGroup, showInactive]);
 
   useEffect(() => { loadRef(); }, [loadRef]);
   useEffect(() => { loadProducts(); }, [loadProducts]);
 
   /* ─ derived data ─ */
-  const filtered = products.filter((p) => {
+  const filtered = visibleProducts(products, { topOnly }).filter((p) => {
     if (search) {
       const q = search.toLowerCase();
       if (!p.name.toLowerCase().includes(q)) return false;
