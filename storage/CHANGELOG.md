@@ -1,3 +1,21 @@
+## 0.31.6
+
+- Emptying a product's best-before days no longer takes Products and Stock offline; setting name, unit, active, staple or minimum stock to empty answers 400 naming the field instead of a 500
+- Adding a product to Storage's own shopping list keeps the product's unit (500 g was saved as 500 packages)
+- Settings loads again: the Database and AI cards no longer hang on the removed Home Assistant shopping/stock list status calls, and those two dead cards are gone
+- A recipe's stock column follows the server's status per ingredient (staples and lots of unknown amount no longer show ❌, "to taste" no longer shows ✅) and refreshes after a Match change
+- The Stock dialog says when a transfer, open or consume did nothing or only part of it, instead of closing as if it worked
+- Deleting a location that still holds stock answers 409 "move them first" instead of a 500, and the Locations page shows that message
+- Merging a product asks for confirmation first
+- Food on its best-before day shows "Today" on the Dashboard, not "Expired 0d ago"; Stock counts days by the local date, also between midnight and 02:00/03:00
+- Dashboard recent purchases, product history and the Barcode Queue show local time instead of UTC
+- History's Until date includes that day
+- A recipe's "Add to shopping list" button says "Added N" or "Nothing missing" instead of always "Added!"
+- Stock amounts show 0,1 instead of 0.09999999999999998
+- "Top-level only" in Products works: it filters the list instead of being refused with a 422
+- Integration 0.6.19: ticking or removing a shopping item in HA's to-do card reports a Storage error instead of silently reverting
+- Integration 0.6.19: adding to the shopping list by voice reads out a Storage error instead of ending the assistant's reply
+
 ## 0.31.5
 
 - Storage now also answers on its IPv6 address, so Stock, Recipes and Print stop logging "connect() failed (111: Connection refused)" for every API call (the calls were already working over IPv4)
