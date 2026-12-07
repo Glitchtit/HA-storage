@@ -151,21 +151,27 @@ class StorageShoppingListTodo(CoordinatorEntity, TodoListEntity):
         done = item.status == TodoItemStatus.COMPLETED
         try:
             async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
-                await client.put(
+                resp = await client.put(
                     f"{self.coordinator.addon_url}/api/shopping-list/{item.uid}",
                     json={"done": done},
                 )
-            await self.coordinator.async_request_refresh()
-        except Exception as exc:
-            _LOGGER.warning("Failed to update shopping item %s: %s", item.uid, exc)
+                resp.raise_for_status()
+        except (httpx.HTTPError, OSError) as exc:
+            raise HomeAssistantError(
+                f"Failed to update '{item.summary}' in the Storage shopping list: {exc}"
+            ) from exc
+        await self.coordinator.async_request_refresh()
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         try:
             async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
                 for uid in uids:
-                    await client.delete(
+                    resp = await client.delete(
                         f"{self.coordinator.addon_url}/api/shopping-list/{uid}"
                     )
-            await self.coordinator.async_request_refresh()
-        except Exception as exc:
-            _LOGGER.warning("Failed to delete shopping items %s: %s", uids, exc)
+                    resp.raise_for_status()
+        except (httpx.HTTPError, OSError) as exc:
+            raise HomeAssistantError(
+                f"Failed to remove items from the Storage shopping list: {exc}"
+            ) from exc
+        await self.coordinator.async_request_refresh()
