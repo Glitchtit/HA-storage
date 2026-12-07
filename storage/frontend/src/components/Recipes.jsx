@@ -8,6 +8,7 @@ import {
   updateIngredient,
 } from '../api';
 import { badgeFor } from '../stockBadge';
+import { shoppingLabel } from '../shoppingLabel';
 
 /* ── Stock status helpers ──────────────────────────────────────────────── */
 
@@ -120,7 +121,7 @@ function RecipeDetail({ recipeId, onClose, onDeleted }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [shopping, setShopping] = useState(false);
-  const [shoppingDone, setShoppingDone] = useState(false);
+  const [shoppingDone, setShoppingDone] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -138,9 +139,9 @@ function RecipeDetail({ recipeId, onClose, onDeleted }) {
   const handleShopping = async () => {
     setShopping(true);
     try {
-      await recipeToShopping(recipeId);
-      setShoppingDone(true);
-      setTimeout(() => setShoppingDone(false), 3000);
+      const res = await recipeToShopping(recipeId);
+      setShoppingDone(shoppingLabel(res.data));
+      setTimeout(() => setShoppingDone(null), 3000);
     } catch {
       alert('Failed to add to shopping list');
     } finally {
@@ -291,7 +292,7 @@ function RecipeDetail({ recipeId, onClose, onDeleted }) {
                 disabled={shopping}
                 className="px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50 text-sm flex items-center gap-2"
               >
-                🛒 {shopping ? 'Adding…' : shoppingDone ? 'Added!' : 'Add to shopping list'}
+                🛒 {shopping ? 'Adding…' : shoppingDone || 'Add to shopping list'}
               </button>
 
               {!confirmDelete ? (
