@@ -173,3 +173,14 @@ def test_items_show_their_quantity(entity):
          "display": {"qty_text": "3,5 dl", "unit_abbr": "dl", "unit_dimension": "volume"}},
     ]
     assert [i.summary for i in entity.todo_items] == ["Kaurajuoma 3,5 dl"]
+
+
+def test_hand_typed_items_say_so_and_noted_products_keep_their_note(entity):
+    entity.coordinator.data["products"] = entity.coordinator.data["products"] + [{"id": 99, "name": "Muistilappu"}]
+    entity.coordinator.data["shopping"] = [
+        {"id": 6, "product_id": 99, "amount": 1, "done": False, "note": "lacto line pink"},
+        {"id": 7, "product_id": 4, "amount": 1, "done": False, "note": "isompi pakkaus"},
+    ]
+    typed, noted = entity.todo_items
+    assert (typed.summary, typed.description) == ("lacto line pink", todo_mod.HAND_TYPED_NOTE)
+    assert (noted.summary, noted.description) == ("Kaurajuoma", "isompi pakkaus")

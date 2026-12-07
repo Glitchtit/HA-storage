@@ -23,7 +23,9 @@ from .const import DOMAIN
 from .coordinator import StorageCoordinator
 from .lookup import async_lookup_product
 from .resolver import describe_add_failure, resolve_product_by_name
-from .summary import shopping_groups, todo_summary
+from .summary import NOTE_SENTINEL_NAME, shopping_groups, todo_summary
+
+HAND_TYPED_NOTE = "Typed by hand: say it word for word, do not translate or rename it."
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,15 +84,15 @@ class StorageShoppingListTodo(CoordinatorEntity, TodoListEntity):
         product_names = {p["id"]: p["name"] for p in self.coordinator.data.get("products", [])}
         for it in self.coordinator.data.get("shopping", []):
             status = TodoItemStatus.COMPLETED if it.get("done") else TodoItemStatus.NEEDS_ACTION
-            summary = todo_summary(it, product_names)
-            note = it.get("note") or None
+            note = (it.get("note") or "").strip() or None
+            # A hand-typed row's note is its summary; the description tells assistants not to paraphrase it.
+            typed = note and product_names.get(it["product_id"]) == NOTE_SENTINEL_NAME
             items.append(
                 TodoItem(
                     uid=str(it["id"]),
-                    summary=summary,
+                    summary=todo_summary(it, product_names),
                     status=status,
-                    # A hand-typed row's note is already its summary.
-                    description=None if note and summary.startswith(note.strip()) else note,
+                    description=HAND_TYPED_NOTE if typed else note,
                 )
             )
         return items
