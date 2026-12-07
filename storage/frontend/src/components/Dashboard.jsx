@@ -9,6 +9,7 @@ import {
   getTopConsumed,
   getHistory,
 } from '../api';
+import { formatDateTime } from '../datetime';
 
 function StatCard({ icon, label, value, accent = 'blue' }) {
   const colors = {
@@ -386,7 +387,7 @@ export default function Dashboard() {
                 {recentPurchases.map((e) => (
                   <tr key={e.id}>
                     <td className="px-4 py-2 text-gray-400 whitespace-nowrap">
-                      {(e.created_at || '').slice(0, 16).replace('T', ' ')}
+                      {formatDateTime(e.created_at)}
                     </td>
                     <td className="px-4 py-2 text-gray-100">{e.product_name}</td>
                     <td className="px-4 py-2 text-right text-gray-100 font-mono">{e.amount}</td>

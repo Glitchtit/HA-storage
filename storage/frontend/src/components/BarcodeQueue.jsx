@@ -4,6 +4,7 @@ import {
   addToBarcodeQueue,
   deleteBarcodeQueue,
 } from '../api';
+import { formatDateTime } from '../datetime';
 
 const STATUS_TABS = [
   { key: null, label: 'All' },
@@ -72,11 +73,6 @@ export default function BarcodeQueue() {
     } catch (err) {
       console.error('Failed to delete queue item', err);
     }
-  };
-
-  const fmtDate = (iso) => {
-    if (!iso) return '–';
-    return new Date(iso).toLocaleString('en-GB');
   };
 
   return (
@@ -183,7 +179,7 @@ export default function BarcodeQueue() {
                     {item.status === 'error' && item.error_message ? item.error_message : '–'}
                   </td>
                   <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">
-                    {fmtDate(item.created_at)}
+                    {formatDateTime(item.created_at)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button

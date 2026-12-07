@@ -26,6 +26,7 @@ import {
   deleteAlias,
 } from '../api';
 import { mergeConfirmMessage } from '../mergeConfirm';
+import { formatDateTime } from '../datetime';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -862,7 +863,7 @@ function ProductHistorySection({ productId }) {
                 </span>
                 <span className="text-gray-100 font-mono text-xs">{e.amount}</span>
                 <span className="text-gray-500 text-xs ml-auto">
-                  {(e.created_at || '').slice(0, 16).replace('T', ' ')}
+                  {formatDateTime(e.created_at)}
                 </span>
                 {e.note && (
                   <span className="text-gray-500 text-xs italic">— {e.note}</span>
