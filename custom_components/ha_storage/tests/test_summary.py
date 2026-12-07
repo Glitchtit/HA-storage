@@ -82,3 +82,13 @@ def test_shopping_groups_count_open_rows_per_group():
     ]
     assert shopping_groups(items, products, names) == {"Maitotuotteet": 2, "Juomat": 1, "Other": 1}
     assert list(shopping_groups(items, products, names))[0] == "Maitotuotteet"
+
+
+def test_a_hand_typed_row_is_named_by_its_note():
+    item = _item(1, note=" lacto line pink ")
+    assert todo_summary(item, {7: "Muistilappu"}) == "lacto line pink"
+    assert todo_summary({**item, "amount": 2}, {7: "Muistilappu"}) == "lacto line pink ×2"
+
+
+def test_a_noted_real_product_keeps_its_name():
+    assert todo_summary(_item(1, note="isompi pakkaus"), {7: "Maito"}) == "Maito"

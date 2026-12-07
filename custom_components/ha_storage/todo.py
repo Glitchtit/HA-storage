@@ -82,12 +82,15 @@ class StorageShoppingListTodo(CoordinatorEntity, TodoListEntity):
         product_names = {p["id"]: p["name"] for p in self.coordinator.data.get("products", [])}
         for it in self.coordinator.data.get("shopping", []):
             status = TodoItemStatus.COMPLETED if it.get("done") else TodoItemStatus.NEEDS_ACTION
+            summary = todo_summary(it, product_names)
+            note = it.get("note") or None
             items.append(
                 TodoItem(
                     uid=str(it["id"]),
-                    summary=todo_summary(it, product_names),
+                    summary=summary,
                     status=status,
-                    description=it.get("note") or None,
+                    # A hand-typed row's note is already its summary.
+                    description=None if note and summary.startswith(note.strip()) else note,
                 )
             )
         return items

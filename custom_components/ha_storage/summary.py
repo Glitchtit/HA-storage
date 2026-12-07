@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+# Storage's placeholder product for hand-typed shopping rows; the row's note is the real text.
+NOTE_SENTINEL_NAME = "Muistilappu"
+
 
 def _amount_text(amount: float) -> str:
     text = f"{float(amount):.2f}".rstrip("0").rstrip(".")
@@ -19,6 +22,8 @@ def todo_summary(item: dict, product_names: dict[int, str]) -> str:
     buy_id = display.get("buy_product_id")
     picked = display.get("buy_product_name") if buy_id is not None and buy_id != item["product_id"] else None
     name = picked or product_names.get(item["product_id"]) or item.get("ha_item_name") or "Unknown"
+    if name == NOTE_SENTINEL_NAME and (item.get("note") or "").strip():
+        name = item["note"].strip()
     if display.get("qty_text") and display.get("unit_dimension") not in (None, "package"):
         return f"{name} {display['qty_text']}"
     amount = item.get("amount") or 1
