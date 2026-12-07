@@ -32,13 +32,13 @@ export default function Locations() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this location?')) return;
+    if (!window.confirm('Delete this location? Products that use it will no longer have a location.')) return;
     setError('');
     try {
       await deleteLocation(id);
       await load();
-    } catch {
-      setError('Location is used by products and cannot be deleted');
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Delete failed');
     }
   };
 
