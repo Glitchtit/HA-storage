@@ -21,10 +21,14 @@ REPLAY = 10
 
 DESCRIPTION = (
     "Changes need the user's yes: call it first without confirmed, which does"
-    " nothing and returns what to read back; after the user says yes, call it"
-    " again with exactly the same arguments and confirmed=true."
+    " nothing and returns what to read back; read it back with every name in it,"
+    " and only after a clear yes call it again with exactly the same arguments"
+    " and confirmed=true. A question back is not a yes."
 )
-FIELD = "true only after the user said yes to your read-back of this exact call."
+FIELD = (
+    "true only after the user clearly said yes to your read-back of this exact"
+    " call. A question (\"for who?\"), a correction or silence is not a yes."
+)
 
 _asked: dict[str, float] = {}
 _approved: dict[str, float] = {}
@@ -48,10 +52,13 @@ def check(key: str, confirmed: bool, summary: str) -> dict | None:
     return {
         "done": False,
         "ask_user": (
-            f"Nothing was done yet. Ask the user to confirm: {summary}. When they"
-            " say yes, call this tool again with exactly the same arguments and"
-            " confirmed=true. If they correct you, call it with the corrected"
-            " arguments and no confirmed, and ask again."
+            f'Nothing was done yet. Ask the user: "{summary}?" Say every value,'
+            " the person's name too: the user can only catch a wrong guess they"
+            " hear. Only a clear yes lets you call this tool again with exactly"
+            " the same arguments and confirmed=true. A question back (\"for"
+            ' who?", "which one?") is not a yes: answer it, then ask again. If'
+            " they correct you, call it with the corrected arguments and no"
+            " confirmed, and ask again."
         ),
     }
 
