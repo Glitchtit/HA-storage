@@ -14,6 +14,7 @@ import {
   productImageUrl,
 } from '../api';
 import { outcomeMessage } from '../stockOutcome';
+import { daysUntil } from '../days.js';
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
@@ -21,12 +22,6 @@ function fmtDate(iso) {
   if (!iso) return '–';
   const [y, m, d] = iso.split('-');
   return `${d}.${m}.${y}`;
-}
-
-function daysUntil(iso) {
-  if (!iso) return Infinity;
-  const diff = new Date(iso) - new Date(new Date().toISOString().slice(0, 10));
-  return Math.ceil(diff / 86_400_000);
 }
 
 function daysSince(iso) {

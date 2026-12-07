@@ -282,7 +282,7 @@ export default function Dashboard() {
               </thead>
               <tbody className="divide-y divide-gray-700">
                 {expiring.map((item) => {
-                  const expired = item._days <= 0;
+                  const expired = item._days < 0;
                   return (
                     <tr
                       key={`${item.product_id}-${item._bbd}`}
@@ -302,7 +302,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-4 py-2 text-right">
                         <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${expired ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
-                          {expired ? `Expired ${Math.abs(item._days)}d ago` : `${item._days}d`}
+                          {expired ? `Expired ${Math.abs(item._days)}d ago` : item._days === 0 ? 'Today' : `${item._days}d`}
                         </span>
                       </td>
                     </tr>
