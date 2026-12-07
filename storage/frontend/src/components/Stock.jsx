@@ -15,6 +15,7 @@ import {
 } from '../api';
 import { outcomeMessage } from '../stockOutcome';
 import { daysUntil } from '../days.js';
+import { fmtQty } from '../quantity.js';
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
@@ -437,11 +438,11 @@ export default function Stock() {
                   <p className="font-medium text-sm truncate text-gray-100">{pname}</p>
                   <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                     <span className={`text-sm font-semibold ${stockLevelClass(amt, minStock)}`}>
-                      {amt} {unitAbbr(item)}
+                      {fmtQty(amt)} {unitAbbr(item)}
                     </span>
                     {opened > 0 && (
                       <span className="text-xs bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded">
-                        {opened} opened
+                        {fmtQty(opened)} opened
                       </span>
                     )}
                     {minStock > 0 && amt < minStock && (
@@ -503,8 +504,8 @@ export default function Stock() {
                             const scannedAgo = daysSince(entry.purchased_date);
                             return (
                               <tr key={entry.id} className={`border-t border-gray-700 ${bbClass(entry.best_before_date)}`}>
-                                <td className="py-1.5 pr-3 text-gray-100">{entry.amount} {eu?.abbreviation || eu?.name || ''}</td>
-                                <td className="py-1.5 pr-3 text-gray-300">{entry.amount_opened || 0}</td>
+                                <td className="py-1.5 pr-3 text-gray-100">{fmtQty(entry.amount)} {eu?.abbreviation || eu?.name || ''}</td>
+                                <td className="py-1.5 pr-3 text-gray-300">{fmtQty(entry.amount_opened || 0)}</td>
                                 <td className="py-1.5 pr-3 text-gray-300">{loc?.name || '–'}</td>
                                 <td className="py-1.5 pr-3 text-gray-300">
                                   {fmtDate(entry.purchased_date)}
@@ -624,7 +625,7 @@ export default function Stock() {
         <Modal title={`Consume – ${modal.productName}`} onClose={closeModal}>
           <form onSubmit={handleSubmit} className="space-y-3">
             {(() => { const cs = currentStockForModal(); return cs ? (
-              <p className="text-sm text-gray-400">In stock: <span className="font-semibold">{cs.amount}</span></p>
+              <p className="text-sm text-gray-400">In stock: <span className="font-semibold">{fmtQty(cs.amount)}</span></p>
             ) : null; })()}
             <label className="block">
               <span className="text-sm text-gray-400">Amount</span>

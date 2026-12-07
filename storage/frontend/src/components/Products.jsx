@@ -27,6 +27,7 @@ import {
 } from '../api';
 import { mergeConfirmMessage } from '../mergeConfirm';
 import { formatDateTime } from '../datetime';
+import { fmtQty } from '../quantity.js';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -53,10 +54,6 @@ const EMPTY_FORM = {
 
 // Numbers in the form: '' means "not set" and is sent as null.
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
-const fmtQty = (n) => {
-  const v = Number(n || 0);
-  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
-};
 
 const lookup = (list, id) => list.find((i) => i.id === id);
 
@@ -861,7 +858,7 @@ function ProductHistorySection({ productId }) {
                 <span className={`text-xs font-medium ${m.cls}`}>
                   {m.emoji} {m.label}
                 </span>
-                <span className="text-gray-100 font-mono text-xs">{e.amount}</span>
+                <span className="text-gray-100 font-mono text-xs">{fmtQty(e.amount)}</span>
                 <span className="text-gray-500 text-xs ml-auto">
                   {formatDateTime(e.created_at)}
                 </span>
@@ -1014,7 +1011,7 @@ function DetailPanel({ product, groups, locations, units, products, onClose, onS
           {/* Stock info */}
           <div className="flex gap-6 mb-4 text-sm text-gray-300">
             <span>
-              In stock: <strong>{detail.stock_amount ?? 0}</strong>
+              In stock: <strong>{fmtQty(detail.stock_amount ?? 0)}</strong>
               {unit && ` ${unit.abbreviation || unit.name}`}
             </span>
             {detail.subtree_amount != null && (
