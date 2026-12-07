@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -58,7 +59,13 @@ def list_history(
     product_id: int | None = None,
     event_type: str | None = None,
     since: str | None = Query(None, description="ISO date or datetime, inclusive"),
-    until: str | None = Query(None, description="ISO date or datetime, exclusive"),
+    until: str | None = Query(
+        None,
+        description=(
+            "ISO date or datetime, exclusive. A plain date (YYYY-MM-DD) includes that whole day; "
+            "a full timestamp excludes everything from that moment on."
+        ),
+    ),
     limit: int = Query(200, ge=1, le=1000),
 ):
     """List stock history events (newest first) with optional filters."""
@@ -77,8 +84,15 @@ def list_history(
         where.append("h.created_at >= ?")
         params.append(since)
     if until:
-        where.append("h.created_at < ?")
-        params.append(until)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until):
+            # A plain date means "through the end of that day": created_at is
+            # stored as 'YYYY-MM-DD HH:MM:SS', so comparing it against the bare
+            # date would drop the whole day.
+            where.append("h.created_at < date(?, '+1 day')")
+            params.append(until)
+        else:
+            where.append("h.created_at < ?")
+            params.append(until)
 
     sql = (
         "SELECT h.*, p.name AS product_name FROM stock_history h "

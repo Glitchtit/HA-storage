@@ -9,6 +9,8 @@ import {
   getTopConsumed,
   getHistory,
 } from '../api';
+import { formatDateTime } from '../datetime';
+import { fmtQty } from '../quantity.js';
 
 function StatCard({ icon, label, value, accent = 'blue' }) {
   const colors = {
@@ -242,14 +244,14 @@ export default function Dashboard() {
                         {item.product_name ?? `#${item.product_id}`}
                       </td>
                       <td className={`px-4 py-2 text-right font-bold ${critical ? 'text-red-400' : 'text-orange-400'}`}>
-                        {item.amount}
+                        {fmtQty(item.amount)}
                       </td>
                       <td className="px-4 py-2 text-right text-gray-400">
                         {item.min_stock_amount}
                       </td>
                       <td className="px-4 py-2 text-right">
                         <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${critical ? 'bg-red-500/20 text-red-400' : 'bg-orange-500/20 text-orange-400'}`}>
-                          −{deficit}
+                          −{fmtQty(deficit)}
                         </span>
                       </td>
                     </tr>
@@ -282,7 +284,7 @@ export default function Dashboard() {
               </thead>
               <tbody className="divide-y divide-gray-700">
                 {expiring.map((item) => {
-                  const expired = item._days <= 0;
+                  const expired = item._days < 0;
                   return (
                     <tr
                       key={`${item.product_id}-${item._bbd}`}
@@ -302,7 +304,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-4 py-2 text-right">
                         <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${expired ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
-                          {expired ? `Expired ${Math.abs(item._days)}d ago` : `${item._days}d`}
+                          {expired ? `Expired ${Math.abs(item._days)}d ago` : item._days === 0 ? 'Today' : `${item._days}d`}
                         </span>
                       </td>
                     </tr>
@@ -386,7 +388,7 @@ export default function Dashboard() {
                 {recentPurchases.map((e) => (
                   <tr key={e.id}>
                     <td className="px-4 py-2 text-gray-400 whitespace-nowrap">
-                      {(e.created_at || '').slice(0, 16).replace('T', ' ')}
+                      {formatDateTime(e.created_at)}
                     </td>
                     <td className="px-4 py-2 text-gray-100">{e.product_name}</td>
                     <td className="px-4 py-2 text-right text-gray-100 font-mono">{e.amount}</td>

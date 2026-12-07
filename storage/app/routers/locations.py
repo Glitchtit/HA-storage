@@ -49,7 +49,17 @@ def update_location(location_id: int, body: LocationCreate):
 @router.delete("/locations/{location_id}", status_code=204)
 def delete_location(location_id: int):
     conn = _get_db()
-    if not conn.execute("SELECT id FROM locations WHERE id = ?", (location_id,)).fetchone():
+    row = conn.execute(
+        "SELECT id, name FROM locations WHERE id = ?", (location_id,)
+    ).fetchone()
+    if not row:
         raise HTTPException(404, f"Location {location_id} not found")
+    lot_count = conn.execute(
+        "SELECT COUNT(*) AS c FROM stock WHERE location_id = ?", (location_id,)
+    ).fetchone()["c"]
+    if lot_count:
+        raise HTTPException(
+            409, f"{lot_count} stock lots are stored in {row['name']}; move them first"
+        )
     conn.execute("DELETE FROM locations WHERE id = ?", (location_id,))
     conn.commit()

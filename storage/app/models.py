@@ -97,7 +97,7 @@ class Product(BaseModel):
     location_id: int | None
     product_group_id: int | None
     unit_id: int
-    default_best_before_days: int
+    default_best_before_days: int | None = None
     min_stock_amount: float
     picture_filename: str | None
     active: bool

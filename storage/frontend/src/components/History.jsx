@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { getHistory, getProducts, deleteHistoryEntry } from '../api';
+import { formatDateTime } from '../datetime';
 
 const EVENT_META = {
   purchase: { label: 'Purchase', emoji: '🛒', cls: 'bg-emerald-500/20 text-emerald-400' },
@@ -8,14 +9,6 @@ const EVENT_META = {
   transfer: { label: 'Transfer', emoji: '🔀', cls: 'bg-yellow-500/20 text-yellow-400' },
   spoil: { label: 'Spoil', emoji: '🗑️', cls: 'bg-red-500/20 text-red-400' },
 };
-
-function formatDateTime(s) {
-  if (!s) return '—';
-  const d = new Date(s.replace(' ', 'T') + 'Z');
-  if (isNaN(d.getTime())) return s;
-  // Date + time separately: fi-FI toLocaleString inserts the Finnish word "klo".
-  return `${d.toLocaleDateString('fi-FI')} ${d.toLocaleTimeString('fi-FI')}`;
-}
 
 export default function History() {
   const [events, setEvents] = useState([]);

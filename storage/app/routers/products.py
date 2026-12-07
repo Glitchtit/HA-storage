@@ -333,6 +333,8 @@ def update_product(product_id: int, body: ProductUpdate):
 
     updates = {}
     for field, value in body.model_dump(exclude_unset=True).items():
+        if field in ("name", "unit_id", "active", "staple", "min_stock_amount") and value is None:
+            raise HTTPException(400, f"{field} cannot be empty")
         if field == "active":
             value = int(value)
         if field == "staple":

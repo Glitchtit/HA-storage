@@ -25,6 +25,10 @@ import {
   addAlias,
   deleteAlias,
 } from '../api';
+import { mergeConfirmMessage } from '../mergeConfirm';
+import { formatDateTime } from '../datetime';
+import { fmtQty } from '../quantity.js';
+import { visibleProducts } from '../visibleProducts.js';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -51,10 +55,6 @@ const EMPTY_FORM = {
 
 // Numbers in the form: '' means "not set" and is sent as null.
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
-const fmtQty = (n) => {
-  const v = Number(n || 0);
-  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
-};
 
 const lookup = (list, id) => list.find((i) => i.id === id);
 
@@ -121,7 +121,7 @@ function Modal({ children, onClose }) {
 
 /* ── Confirm dialog ─────────────────────────────────────────────────────── */
 
-function Confirm({ message, onYes, onNo }) {
+function Confirm({ message, onYes, onNo, yesLabel = 'Delete' }) {
   return (
     <Modal onClose={onNo}>
       <div className="p-6">
@@ -137,7 +137,7 @@ function Confirm({ message, onYes, onNo }) {
             onClick={onYes}
             className="px-4 py-2 text-sm rounded-lg bg-red-600 text-white hover:bg-red-700"
           >
-            Delete
+            {yesLabel}
           </button>
         </div>
       </div>
@@ -859,9 +859,9 @@ function ProductHistorySection({ productId }) {
                 <span className={`text-xs font-medium ${m.cls}`}>
                   {m.emoji} {m.label}
                 </span>
-                <span className="text-gray-100 font-mono text-xs">{e.amount}</span>
+                <span className="text-gray-100 font-mono text-xs">{fmtQty(e.amount)}</span>
                 <span className="text-gray-500 text-xs ml-auto">
-                  {(e.created_at || '').slice(0, 16).replace('T', ' ')}
+                  {formatDateTime(e.created_at)}
                 </span>
                 {e.note && (
                   <span className="text-gray-500 text-xs italic">— {e.note}</span>
@@ -1012,7 +1012,7 @@ function DetailPanel({ product, groups, locations, units, products, onClose, onS
           {/* Stock info */}
           <div className="flex gap-6 mb-4 text-sm text-gray-300">
             <span>
-              In stock: <strong>{detail.stock_amount ?? 0}</strong>
+              In stock: <strong>{fmtQty(detail.stock_amount ?? 0)}</strong>
               {unit && ` ${unit.abbreviation || unit.name}`}
             </span>
             {detail.subtree_amount != null && (
@@ -1219,11 +1219,13 @@ function MergeSection({ product, products, onMerged }) {
   const [targetId, setTargetId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const candidates = products
     .filter((p) => p.id !== product.id && p.kind === product.kind)
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const handleMerge = async () => {
+    setConfirming(false);
     if (!targetId) return;
     setBusy(true);
     setError('');
@@ -1255,7 +1257,7 @@ function MergeSection({ product, products, onMerged }) {
           ))}
         </select>
         <button
-          onClick={handleMerge}
+          onClick={() => setConfirming(true)}
           disabled={busy || !targetId}
           className="px-4 py-2 text-sm rounded-xl bg-brand-cobalt text-white hover:bg-brand-cobalt-400 disabled:opacity-50"
         >
@@ -1263,6 +1265,14 @@ function MergeSection({ product, products, onMerged }) {
         </button>
       </div>
       {error && <p className="text-sm text-red-400 mt-2">{error}</p>}
+      {confirming && (
+        <Confirm
+          message={mergeConfirmMessage(product.name, candidates.find((p) => String(p.id) === targetId)?.name ?? '')}
+          yesLabel="Merge"
+          onYes={handleMerge}
+          onNo={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }
@@ -1406,7 +1416,6 @@ export default function Products() {
   const loadProducts = useCallback(async () => {
     try {
       const params = {};
-      if (topOnly) params.parent_id = 'null';
       if (filterGroup) params.group_id = filterGroup;
       if (showInactive) params.active_only = false;
       const { data } = await getProducts(params);
@@ -1419,13 +1428,13 @@ export default function Products() {
     } finally {
       setLoading(false);
     }
-  }, [topOnly, filterGroup, showInactive]);
+  }, [filterGroup, showInactive]);
 
   useEffect(() => { loadRef(); }, [loadRef]);
   useEffect(() => { loadProducts(); }, [loadProducts]);
 
   /* ─ derived data ─ */
-  const filtered = products.filter((p) => {
+  const filtered = visibleProducts(products, { topOnly }).filter((p) => {
     if (search) {
       const q = search.toLowerCase();
       if (!p.name.toLowerCase().includes(q)) return false;

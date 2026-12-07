@@ -13,6 +13,9 @@ import {
   spoilStockLot,
   productImageUrl,
 } from '../api';
+import { outcomeMessage } from '../stockOutcome';
+import { daysUntil } from '../days.js';
+import { fmtQty } from '../quantity.js';
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
@@ -20,12 +23,6 @@ function fmtDate(iso) {
   if (!iso) return '–';
   const [y, m, d] = iso.split('-');
   return `${d}.${m}.${y}`;
-}
-
-function daysUntil(iso) {
-  if (!iso) return Infinity;
-  const diff = new Date(iso) - new Date(new Date().toISOString().slice(0, 10));
-  return Math.ceil(diff / 86_400_000);
 }
 
 function daysSince(iso) {
@@ -199,6 +196,7 @@ export default function Stock() {
   const [formFromLoc, setFormFromLoc] = useState('');
   const [formProduct, setFormProduct] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formMsg, setFormMsg] = useState('');
 
   /* ── Data loading ──────────────────────────────────────────────────────── */
 
@@ -272,14 +270,18 @@ export default function Stock() {
     setFormFromLoc('');
     setFormToLoc('');
     setFormProduct(pid || '');
+    setFormMsg('');
   };
-  const closeModal = () => setModal(null);
+  const closeModal = () => { setFormMsg(''); setModal(null); };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     try {
       const pid = modal.productId || formProduct;
+      const requested = Number(formAmt);
+      let msg = null;
+      let nothing = false;
       switch (modal.type) {
         case 'add': {
           const payload = { product_id: Number(pid), amount: Number(formAmt) };
@@ -290,26 +292,42 @@ export default function Stock() {
           await addStock(payload);
           break;
         }
-        case 'consume':
-          await consumeStock({ product_id: Number(pid), amount: Number(formAmt) });
+        case 'consume': {
+          const { data } = await consumeStock({ product_id: Number(pid), amount: requested });
+          msg = outcomeMessage('consume', requested, data);
           break;
-        case 'open':
-          await openStock({ product_id: Number(pid), amount: Number(formAmt) });
+        }
+        case 'open': {
+          const { data } = await openStock({ product_id: Number(pid), amount: requested });
+          msg = outcomeMessage('open', requested, data);
+          nothing = data?.opened === undefined || Number(data.opened) === 0;
           break;
-        case 'transfer':
-          await transferStock({
+        }
+        case 'transfer': {
+          const fromName = locations.find((l) => String(l.id) === String(formFromLoc))?.name;
+          const { data } = await transferStock({
             product_id: Number(pid),
-            amount: Number(formAmt),
+            amount: requested,
             from_location_id: Number(formFromLoc),
             to_location_id: Number(formToLoc),
           });
+          msg = outcomeMessage('transfer', requested, data, fromName);
+          nothing = data?.transferred === undefined || Number(data.transferred) === 0;
           break;
+        }
+      }
+      if (msg && nothing) {
+        // Nothing happened at all: keep the modal open, explain why, do not reload.
+        setFormMsg(msg);
+        return;
       }
       closeModal();
       await reload();
       if (expanded) {
         try { const { data } = await getProductStock(expanded); setEntries(data); } catch {}
       }
+      // After reload(): reload clears the error banner on success.
+      if (msg) setError(msg);
     } catch (err) {
       alert(err?.response?.data?.detail || 'Operation failed');
     } finally {
@@ -420,11 +438,11 @@ export default function Stock() {
                   <p className="font-medium text-sm truncate text-gray-100">{pname}</p>
                   <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                     <span className={`text-sm font-semibold ${stockLevelClass(amt, minStock)}`}>
-                      {amt} {unitAbbr(item)}
+                      {fmtQty(amt)} {unitAbbr(item)}
                     </span>
                     {opened > 0 && (
                       <span className="text-xs bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded">
-                        {opened} opened
+                        {fmtQty(opened)} opened
                       </span>
                     )}
                     {minStock > 0 && amt < minStock && (
@@ -486,8 +504,8 @@ export default function Stock() {
                             const scannedAgo = daysSince(entry.purchased_date);
                             return (
                               <tr key={entry.id} className={`border-t border-gray-700 ${bbClass(entry.best_before_date)}`}>
-                                <td className="py-1.5 pr-3 text-gray-100">{entry.amount} {eu?.abbreviation || eu?.name || ''}</td>
-                                <td className="py-1.5 pr-3 text-gray-300">{entry.amount_opened || 0}</td>
+                                <td className="py-1.5 pr-3 text-gray-100">{fmtQty(entry.amount)} {eu?.abbreviation || eu?.name || ''}</td>
+                                <td className="py-1.5 pr-3 text-gray-300">{fmtQty(entry.amount_opened || 0)}</td>
                                 <td className="py-1.5 pr-3 text-gray-300">{loc?.name || '–'}</td>
                                 <td className="py-1.5 pr-3 text-gray-300">
                                   {fmtDate(entry.purchased_date)}
@@ -607,7 +625,7 @@ export default function Stock() {
         <Modal title={`Consume – ${modal.productName}`} onClose={closeModal}>
           <form onSubmit={handleSubmit} className="space-y-3">
             {(() => { const cs = currentStockForModal(); return cs ? (
-              <p className="text-sm text-gray-400">In stock: <span className="font-semibold">{cs.amount}</span></p>
+              <p className="text-sm text-gray-400">In stock: <span className="font-semibold">{fmtQty(cs.amount)}</span></p>
             ) : null; })()}
             <label className="block">
               <span className="text-sm text-gray-400">Amount</span>
@@ -618,6 +636,7 @@ export default function Stock() {
                 className="mt-1 block w-full bg-gray-700 border border-gray-600 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
+            {formMsg && <div className="bg-red-500/20 text-red-400 px-3 py-2 rounded text-sm">{formMsg}</div>}
             <button
               type="submit" disabled={submitting}
               className="w-full bg-orange-600 text-white py-2 rounded-xl text-sm font-medium hover:bg-orange-700 disabled:opacity-50 transition-colors"
@@ -640,6 +659,7 @@ export default function Stock() {
                 className="mt-1 block w-full bg-gray-700 border border-gray-600 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
+            {formMsg && <div className="bg-red-500/20 text-red-400 px-3 py-2 rounded text-sm">{formMsg}</div>}
             <button
               type="submit" disabled={submitting}
               className="w-full bg-emerald-600 text-white py-2 rounded-xl text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
@@ -704,6 +724,7 @@ export default function Stock() {
                 ))}
               </select>
             </label>
+            {formMsg && <div className="bg-red-500/20 text-red-400 px-3 py-2 rounded text-sm">{formMsg}</div>}
             <button
               type="submit" disabled={submitting}
               className="w-full bg-gray-600 text-white py-2 rounded-xl text-sm font-medium hover:bg-gray-500 disabled:opacity-50 transition-colors"
