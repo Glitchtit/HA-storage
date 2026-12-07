@@ -13,6 +13,9 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
+import httpx  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from ha_storage import services as services_mod  # noqa: E402
@@ -37,6 +40,7 @@ class _FakeClient:
     posts: list[tuple[str, dict]] = []
     lookup: dict | None = None
     lookup_status = 200  # Storage before 0.27.0 answers 422 ("lookup" is not a product id)
+    post_error: Exception | None = None
 
     def __init__(self, *args, **kwargs):
         pass
@@ -53,6 +57,8 @@ class _FakeClient:
 
     async def post(self, url, json=None):
         _FakeClient.posts.append((url, json))
+        if _FakeClient.post_error is not None:
+            raise _FakeClient.post_error
         return _FakeResponse({"id": 1})
 
 
@@ -72,6 +78,7 @@ def add_by_name(monkeypatch):
     _FakeClient.posts = []
     _FakeClient.lookup = None
     _FakeClient.lookup_status = 200
+    _FakeClient.post_error = None
     monkeypatch.setattr(services_mod.httpx, "AsyncClient", _FakeClient)
 
     async def _refresh():
@@ -105,3 +112,20 @@ async def test_an_older_storage_without_the_lookup_falls_back_to_names(add_by_na
     _FakeClient.lookup_status = 422
     result = await add_by_name(_call("kaurajuoma"))
     assert result == {"status": "added", "product": {"id": 9, "name": "Kaurajuoma"}}
+
+
+async def test_a_storage_connection_error_is_read_out(add_by_name):
+    _FakeClient.lookup = {"id": 21, "name": "Maito", "kind": "concept"}
+    _FakeClient.post_error = httpx.ConnectError("refused")
+    with pytest.raises(HomeAssistantError, match="Maito"):
+        await add_by_name(_call("maito"))
+
+
+async def test_a_storage_500_is_read_out(add_by_name):
+    _FakeClient.lookup = {"id": 21, "name": "Maito", "kind": "concept"}
+    req = httpx.Request("POST", "http://storage:8100/api/shopping-list")
+    _FakeClient.post_error = httpx.HTTPStatusError(
+        "500", request=req, response=httpx.Response(500, request=req)
+    )
+    with pytest.raises(HomeAssistantError, match="Maito"):
+        await add_by_name(_call("maito"))

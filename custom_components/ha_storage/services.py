@@ -135,7 +135,10 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def handle_add(call: ServiceCall) -> None:
         payload = {k: v for k, v in call.data.items() if v is not None}
         for coord in _coordinators(hass):
-            await _post(coord, "/api/shopping-list", payload)
+            try:
+                await _post(coord, "/api/shopping-list", payload)
+            except (httpx.HTTPError, OSError) as err:
+                raise HomeAssistantError(f"Storage did not add the item to the shopping list: {err}") from err
             await coord.async_request_refresh()
 
     async def handle_add_by_name(call: ServiceCall) -> dict:
@@ -183,7 +186,12 @@ def async_register_services(hass: HomeAssistant) -> None:
         }
         if call.data.get("note"):
             payload["note"] = call.data["note"]
-        await _post(coord, "/api/shopping-list", payload)
+        try:
+            await _post(coord, "/api/shopping-list", payload)
+        except (httpx.HTTPError, OSError) as err:
+            raise HomeAssistantError(
+                f"Storage did not add {result['name']} to the shopping list: {err}"
+            ) from err
         await coord.async_request_refresh()
         return {"status": "added", "product": result}
 
