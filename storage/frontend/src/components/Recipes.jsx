@@ -7,14 +7,13 @@ import {
   recipeImageUrl,
   updateIngredient,
 } from '../api';
+import { badgeFor } from '../stockBadge';
 
 /* ── Stock status helpers ──────────────────────────────────────────────── */
 
-function StockBadge({ amount, needed }) {
-  if (needed <= 0) return <span className="text-emerald-400">✅</span>;
-  if (amount <= 0) return <span className="text-red-400">❌</span>;
-  if (amount >= needed) return <span className="text-emerald-400">✅</span>;
-  return <span className="text-yellow-400">⚠️</span>;
+function StockBadge({ status }) {
+  const { icon, cls } = badgeFor(status);
+  return <span className={cls}>{icon}</span>;
 }
 
 function formatDate(iso) {
@@ -261,14 +260,16 @@ function RecipeDetail({ recipeId, onClose, onDeleted }) {
                                       x.id === ing.id ? { ...x, specificity: next } : x,
                                     ),
                                   });
+                                  // The new match setting changes the stock a recipe
+                                  // has, so re-fetch to refresh amounts and badges.
+                                  getRecipe(recipe.id)
+                                    .then(({ data }) => setRecipe(data))
+                                    .catch(() => {});
                                 }}
                               />
                             </td>
                             <td className="py-2 pr-3 text-center">
-                              <StockBadge
-                                amount={ing.stock_amount ?? 0}
-                                needed={ing.amount ?? 0}
-                              />
+                              <StockBadge status={ing.status} />
                             </td>
                             <td className="py-2 text-gray-500 text-xs">
                               {ing.note ?? ''}
