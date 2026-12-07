@@ -9,6 +9,7 @@ import {
   getUnits,
   getRecipes,
 } from '../api';
+import { unitForProduct } from '../shoppingForm';
 
 export default function ShoppingList() {
   const [items, setItems] = useState([]);
@@ -81,7 +82,7 @@ export default function ShoppingList() {
     setForm((f) => ({
       ...f,
       product_id: product.id,
-      unit_id: product.qu_id_purchase || product.qu_id_stock || '',
+      unit_id: unitForProduct(product),
     }));
     setProductSearch(product.name);
     setDropdownOpen(false);
