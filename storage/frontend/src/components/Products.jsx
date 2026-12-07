@@ -25,6 +25,7 @@ import {
   addAlias,
   deleteAlias,
 } from '../api';
+import { mergeConfirmMessage } from '../mergeConfirm';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -121,7 +122,7 @@ function Modal({ children, onClose }) {
 
 /* ── Confirm dialog ─────────────────────────────────────────────────────── */
 
-function Confirm({ message, onYes, onNo }) {
+function Confirm({ message, onYes, onNo, yesLabel = 'Delete' }) {
   return (
     <Modal onClose={onNo}>
       <div className="p-6">
@@ -137,7 +138,7 @@ function Confirm({ message, onYes, onNo }) {
             onClick={onYes}
             className="px-4 py-2 text-sm rounded-lg bg-red-600 text-white hover:bg-red-700"
           >
-            Delete
+            {yesLabel}
           </button>
         </div>
       </div>
@@ -1219,11 +1220,13 @@ function MergeSection({ product, products, onMerged }) {
   const [targetId, setTargetId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const candidates = products
     .filter((p) => p.id !== product.id && p.kind === product.kind)
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const handleMerge = async () => {
+    setConfirming(false);
     if (!targetId) return;
     setBusy(true);
     setError('');
@@ -1255,7 +1258,7 @@ function MergeSection({ product, products, onMerged }) {
           ))}
         </select>
         <button
-          onClick={handleMerge}
+          onClick={() => setConfirming(true)}
           disabled={busy || !targetId}
           className="px-4 py-2 text-sm rounded-xl bg-brand-cobalt text-white hover:bg-brand-cobalt-400 disabled:opacity-50"
         >
@@ -1263,6 +1266,14 @@ function MergeSection({ product, products, onMerged }) {
         </button>
       </div>
       {error && <p className="text-sm text-red-400 mt-2">{error}</p>}
+      {confirming && (
+        <Confirm
+          message={mergeConfirmMessage(product.name, candidates.find((p) => String(p.id) === targetId)?.name ?? '')}
+          yesLabel="Merge"
+          onYes={handleMerge}
+          onNo={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }
