@@ -1,3 +1,8 @@
+## 0.31.7
+
+- Factory reset wipes every table, so products created afterwards no longer inherit old history, aliases or bundles
+- The "What's new" popup appears again after an update (the add-on image was built without the changelog)
+
 ## 0.31.6
 
 - Emptying a product's best-before days no longer takes Products and Stock offline; setting name, unit, active, staple or minimum stock to empty answers 400 naming the field instead of a 500
