@@ -14,22 +14,6 @@ from models import GrocyMigrationRequest, MigrationResult
 router = APIRouter(tags=["migration"])
 log = logging.getLogger(__name__)
 
-_RESET_TABLES = [
-    "shopping_list",
-    "recipe_ingredients",
-    "recipes",
-    "barcode_queue",
-    "stock",
-    "unit_conversions",
-    "barcodes",
-    "products",
-    "product_groups",
-    "locations",
-    "units",
-    "config",
-    "_meta",
-]
-
 
 def _get_db():
     from main import get_connection
@@ -148,14 +132,17 @@ def factory_reset():
         conn.execute("PRAGMA foreign_keys = OFF")
         conn.execute("SAVEPOINT factory_reset")
         try:
-            for table in _RESET_TABLES:
-                conn.execute(f"DELETE FROM {table}")  # noqa: S608 (controlled list)
-            conn.execute(
-                "DELETE FROM sqlite_sequence WHERE name IN ({})".format(
-                    ",".join("?" * len(_RESET_TABLES))
-                ),
-                _RESET_TABLES,
-            )
+            # Every table, so tables added later are wiped too; product ids
+            # restart at 1 and must not inherit an old product's rows.
+            tables = [
+                r["name"] for r in conn.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"
+                ).fetchall()
+            ]
+            for table in tables:
+                conn.execute(f'DELETE FROM "{table}"')  # noqa: S608 (names from sqlite_master)
+            conn.execute("DELETE FROM sqlite_sequence")
             conn.execute("RELEASE factory_reset")
             conn.commit()
         except Exception:
