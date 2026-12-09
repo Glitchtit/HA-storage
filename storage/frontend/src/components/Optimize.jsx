@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { startOptimize, getOptimizeStatus, getOptimizeCategories, setOptimizeCategories } from '../api';
+import { startOptimize, getOptimizeStatus, getCurrentOptimize, getOptimizeCategories, setOptimizeCategories } from '../api';
+import { resumeState } from '../optimizeResume';
 
 const POLL_MS = 2000;
 
@@ -18,10 +19,22 @@ export default function Optimize() {
   const [ungroupedOnly, setUngroupedOnly] = useState(false);
 
   useEffect(() => {
+    let left = false;
     getOptimizeCategories()
       .then(({ data }) => setCategories(data.categories || []))
       .catch(() => {});
-    return () => clearInterval(pollRef.current);
+    getCurrentOptimize()
+      .then(({ data }) => {
+        const state = resumeState(data);
+        if (left || !state) return;
+        setStatus(state.status);
+        setTaskId(state.taskId);
+        setLogs(state.logs);
+        setUpdated(state.updated);
+        if (state.poll) startPolling(state.taskId);
+      })
+      .catch(() => {});
+    return () => { left = true; clearInterval(pollRef.current); };
   }, []);
 
   useEffect(() => {
