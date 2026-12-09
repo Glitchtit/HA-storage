@@ -1,3 +1,8 @@
+## 0.31.8
+
+- Leaving AI Optimize while it runs no longer loses the job: coming back shows the running job's log and keeps following it, or the last job's result, instead of an idle page whose Start answers "already running"
+- Integration 0.6.23: while the add-on restarts or fails, stock sensors and the shopping to-do become unavailable and keep their last values instead of dropping to 0 and an empty list
+
 ## 0.31.7
 
 - Factory reset wipes every table, so products created afterwards no longer inherit old history, aliases or bundles

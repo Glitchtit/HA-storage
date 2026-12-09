@@ -148,6 +148,7 @@ export const startOptimize = (productIds = null, ungroupedOnly = false) =>
     ...(ungroupedOnly ? { ungrouped_only: true } : {}),
   });
 export const getOptimizeStatus = (taskId) => api.get(`/ai/optimize/${taskId}`);
+export const getCurrentOptimize = () => api.get('/ai/optimize');
 export const getOptimizeCategories = () => api.get('/ai/optimize/categories');
 export const setOptimizeCategories = (categories) =>
   api.put('/ai/optimize/categories', { categories });
