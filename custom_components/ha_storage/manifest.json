@@ -1,10 +1,13 @@
 {
   "domain": "ha_storage",
   "name": "Storage",
-  "version": "0.6.23",
+  "version": "0.6.24",
   "documentation": "https://github.com/Glitchtit/HA-storage",
   "requirements": [
     "httpx>=0.28.0"
+  ],
+  "after_dependencies": [
+    "hassio"
   ],
   "dependencies": [
     "frontend",

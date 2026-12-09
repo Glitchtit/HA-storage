@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
-import os
 
 import httpx
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.components.hassio import get_supervisor_client
+from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.hassio import is_hassio
 from homeassistant.util.ssl import get_default_context
 
 from .const import (
@@ -23,34 +25,30 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-async def _discover_addon_url() -> str | None:
-    """Try to auto-discover the add-on URL via Supervisor API."""
-    token = os.environ.get("SUPERVISOR_TOKEN", "")
-    if not token:
+async def _discover_addon_url(hass: HomeAssistant) -> str | None:
+    """Try to auto-discover the add-on URL via the Supervisor."""
+    if not is_hassio(hass):
         return None
     try:
-        async with httpx.AsyncClient(verify=get_default_context(), timeout=5) as client:
-            headers = {"Authorization": f"Bearer {token}"}
-            # Store add-ons carry a repository prefix (e.g. "0a9ed235_ha_lists"),
-            # so find the full slug before asking for its hostname.
-            resp = await client.get("http://supervisor/addons", headers=headers)
-            resp.raise_for_status()
-            slug = next(
-                (
-                    a["slug"]
-                    for a in (resp.json().get("data") or {}).get("addons", [])
-                    if a.get("slug") == ADDON_SLUG or a.get("slug", "").endswith(f"_{ADDON_SLUG}")
-                ),
-                None,
-            )
-            if slug is None:
-                return None
-            resp = await client.get(f"http://supervisor/addons/{slug}/info", headers=headers)
-            if resp.status_code == 200:
-                data = resp.json().get("data", {})
-                hostname = data.get("hostname") or data.get("ip_address")
-                if hostname:
-                    return f"http://{hostname}:8099"
+        # HA's own Supervisor client: calling http://supervisor with SUPERVISOR_TOKEN
+        # from Core is deprecated and stops working in HA 2027.6.
+        client = get_supervisor_client(hass)
+        # Store add-ons carry a repository prefix (e.g. "0a9ed235_ha_storage"),
+        # so find the full slug before asking for its hostname.
+        slug = next(
+            (
+                a.slug
+                for a in await client.addons.list()
+                if a.slug == ADDON_SLUG or a.slug.endswith(f"_{ADDON_SLUG}")
+            ),
+            None,
+        )
+        if slug is None:
+            return None
+        info = await client.addons.addon_info(slug)
+        host = info.hostname or (str(info.ip_address) if info.ip_address else None)
+        if host:
+            return f"http://{host}:8099"
     except Exception as exc:
         _LOGGER.debug("Supervisor add-on discovery failed: %s", exc)
     return None
@@ -72,7 +70,7 @@ class StorageConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> FlowResult:
         errors: dict[str, str] = {}
-        discovered_url = await _discover_addon_url()
+        discovered_url = await _discover_addon_url(self.hass)
 
         if user_input is not None:
             addon_url = user_input[CONF_ADDON_URL].rstrip("/")
