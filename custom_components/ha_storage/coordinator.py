@@ -86,11 +86,20 @@ class StorageCoordinator(DataUpdateCoordinator):
 
                 health, products, stock, expiring, expired, shopping, barcodes, optimize, _ = results
 
-                products_data = products.json() if products.status_code == 200 else []
-                stock_data = stock.json() if stock.status_code == 200 else []
-                expiring_data = expiring.json() if expiring.status_code == 200 else []
-                expired_data = expired.json() if expired.status_code == 200 else []
-                shopping_data = shopping.json() if shopping.status_code == 200 else []
+                # These five are required: a 5xx means the add-on is restarting,
+                # crashing or updating, and its body is not data we can trust.
+                # Raise so the update fails, HA keeps the last data and the
+                # entities go unavailable instead of reading 0 / empty.
+                products.raise_for_status()
+                stock.raise_for_status()
+                expiring.raise_for_status()
+                expired.raise_for_status()
+                shopping.raise_for_status()
+                products_data = products.json()
+                stock_data = stock.json()
+                expiring_data = expiring.json()
+                expired_data = expired.json()
+                shopping_data = shopping.json()
                 barcodes_data = barcodes.json() if barcodes.status_code == 200 else []
                 optimize_data = (
                     optimize.json()
