@@ -270,7 +270,11 @@ def consume_stock(body: StockConsume):
 
     log.info("Consumed %.1f from product %d (%.1f remaining to consume).",
              consumed, body.product_id, remaining)
-    sync_auto_shopping(conn)
+    try:
+        sync_auto_shopping(conn)
+    except Exception as exc:  # noqa: BLE001 — the consume is saved; a list side effect never fails it
+        conn.rollback()
+        log.warning("Minimum-stock sync after consuming product %d failed: %s", body.product_id, exc)
     return {"consumed": consumed, "remaining_to_consume": remaining}
 
 
@@ -312,7 +316,12 @@ def undo_consume(body: StockUndoConsume):
         conn.rollback()
         raise
     log.info("Undid %s of %.1f from product %d.", event["event_type"], event["amount"], event["product_id"])
-    sync_auto_shopping(conn)
+    try:
+        sync_auto_shopping(conn)
+    except Exception as exc:  # noqa: BLE001 — the undo is saved; a list side effect never fails it
+        conn.rollback()
+        log.warning("Minimum-stock sync after undoing the consume of product %d failed: %s",
+                    event["product_id"], exc)
     return {
         "product_id": event["product_id"],
         "product": event["product_name"],
@@ -603,7 +612,11 @@ def delete_stock_entry(entry_id: int, reason: str | None = None):
             unit_price=snap_price,
         )
     conn.commit()
-    sync_auto_shopping(conn)
+    try:
+        sync_auto_shopping(conn)
+    except Exception as exc:  # noqa: BLE001 — the deletion is saved; a list side effect never fails it
+        conn.rollback()
+        log.warning("Minimum-stock sync after deleting lot %d failed: %s", entry_id, exc)
 
 
 @router.post("/stock/spoil/{lot_id}", status_code=200)
@@ -647,6 +660,10 @@ def spoil_lot(lot_id: int, body: StockSpoilLot):
         unit_price=snap_price,
     )
     conn.commit()
-    sync_auto_shopping(conn)
+    try:
+        sync_auto_shopping(conn)
+    except Exception as exc:  # noqa: BLE001 — the spoil is saved; a list side effect never fails it
+        conn.rollback()
+        log.warning("Minimum-stock sync after spoiling lot %d failed: %s", lot_id, exc)
     log.info("Spoiled %.1f from lot %d (product %d).", spoiled, lot_id, entry["product_id"])
     return {"spoiled": spoiled}

@@ -393,7 +393,11 @@ def update_product(product_id: int, body: ProductUpdate):
         CATALOG_LOCK.release()
     if "min_stock_amount" in updates or "active" in updates:
         from routers.shopping import sync_auto_shopping
-        sync_auto_shopping(conn)
+        try:
+            sync_auto_shopping(conn)
+        except Exception as exc:  # noqa: BLE001 — the update is saved; a list side effect never fails it
+            conn.rollback()
+            log.warning("Minimum-stock sync after updating product %d failed: %s", product_id, exc)
     return conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
 
 

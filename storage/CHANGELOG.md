@@ -1,3 +1,13 @@
+## 0.31.9
+
+- A consume, undo, lot delete, spoil or product edit that was saved no longer answers an error when updating the shopping list fails afterwards, so Assist no longer retries and consumes twice
+- Adding a barcode another product already has says which product owns it, and Products shows barcode errors instead of doing nothing
+- Shopping list: typing over a picked product no longer adds the earlier product
+- Integration 0.6.25: Assist's yes/no check before consuming names the product instead of "product id 7"
+- Integration 0.6.25: renaming a hand-typed item in HA's to-do card saves the new text; renaming a product item is refused with a reason instead of silently reverting
+- Integration 0.6.25: `run_optimize` reports Storage's reason ("nothing missing", "already running") instead of a raw error
+- Integration 0.6.24: the add-on is found through Home Assistant's own Supervisor client (the old way stops working in HA 2027.6)
+
 ## 0.31.8
 
 - Leaving AI Optimize while it runs no longer loses the job: coming back shows the running job's log and keeps following it, or the last job's result, instead of an idle page whose Start answers "already running"

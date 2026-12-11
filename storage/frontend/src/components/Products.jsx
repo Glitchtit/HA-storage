@@ -570,9 +570,11 @@ function BarcodeSection({ barcodes, productId, units, onChanged }) {
   const [packSize, setPackSize] = useState(1);
   const [packUnitId, setPackUnitId] = useState('');
   const [adding, setAdding] = useState(false);
+  const [error, setError] = useState('');
 
   const handleAdd = async () => {
     if (!newBarcode.trim()) return;
+    setError('');
     setAdding(true);
     try {
       await createBarcode({
@@ -587,17 +589,20 @@ function BarcodeSection({ barcodes, productId, units, onChanged }) {
       onChanged();
     } catch (err) {
       console.error('Add barcode failed', err);
+      setError(err?.response?.data?.detail || err.message || 'Add barcode failed');
     } finally {
       setAdding(false);
     }
   };
 
   const handleDelete = async (id) => {
+    setError('');
     try {
       await deleteBarcode(id);
       onChanged();
     } catch (err) {
       console.error('Delete barcode failed', err);
+      setError(err?.response?.data?.detail || err.message || 'Delete barcode failed');
     }
   };
 
@@ -629,6 +634,8 @@ function BarcodeSection({ barcodes, productId, units, onChanged }) {
       ) : (
         <p className="text-xs text-gray-400 mb-3">No barcodes</p>
       )}
+
+      {error && <p className="text-red-400 text-xs mb-2">{error}</p>}
 
       {/* Add form */}
       <div className="flex gap-2 items-end flex-wrap">

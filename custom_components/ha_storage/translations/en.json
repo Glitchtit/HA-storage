@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Storage Add-on Connection",
-        "description": "Enter the URL of the Storage add-on (e.g. http://homeassistant.local:8099). The integration will poll the REST API to expose sensors, a shopping todo list, and services.",
+        "description": "Enter the URL of the Storage add-on (e.g. http://0a9ed235-ha-storage:8099, the add-on's internal hostname). The integration will poll the REST API to expose sensors, a shopping todo list, and services.",
         "data": {
           "addon_url": "Add-on URL",
           "expiring_within_days": "Expiring soon window (days)"

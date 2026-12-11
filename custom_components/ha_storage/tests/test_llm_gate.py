@@ -181,6 +181,43 @@ async def test_yes_for_different_args_does_not_act(tool, clock):
     assert CALLS == []
 
 
+def _fake_hass(products):
+    """A hass whose first Storage entry holds these products."""
+    return SimpleNamespace(
+        data={"ha_storage": {"entry1": SimpleNamespace(data={"products": products})}}
+    )
+
+
+async def test_read_back_names_the_product_not_its_id(tool, clock):
+    hass = _fake_hass([{"id": 7, "name": "Maito"}])
+    result = await tool.async_call(
+        hass, ToolInput("ha_storage__consume_stock", {"product_id": 7, "amount": 1}), None
+    )
+    assert "Maito" in result.data["ask_user"]
+    assert "product id" not in result.data["ask_user"]
+    assert CALLS == []
+    # The yes still matches the same call, made with the real product_id.
+    clock[0] += 5
+    await tool.async_call(
+        hass,
+        ToolInput(
+            "ha_storage__consume_stock", {"product_id": 7, "amount": 1, "confirmed": True}
+        ),
+        None,
+    )
+    assert len(CALLS) == 1
+    assert CALLS[0].tool_args == {"product_id": 7, "amount": 1}
+
+
+async def test_an_unknown_product_id_is_read_back_as_an_id(tool, clock):
+    hass = _fake_hass([{"id": 7, "name": "Maito"}])
+    result = await tool.async_call(
+        hass, ToolInput("ha_storage__consume_stock", {"product_id": 99, "amount": 1}), None
+    )
+    assert "product id 99" in result.data["ask_user"]
+    assert "Maito" not in result.data["ask_user"]
+
+
 def test_read_only_tools_are_plain_action_tools():
     hass = SimpleNamespace(services=SimpleNamespace(has_service=lambda domain, service: True))
     tools = llm_mod.async_get_tools(hass, None, "assist")
