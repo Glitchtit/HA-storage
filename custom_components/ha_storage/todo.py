@@ -152,13 +152,48 @@ class StorageShoppingListTodo(CoordinatorEntity, TodoListEntity):
             _LOGGER.debug("Purchase history unavailable: %s", err)
             return []
 
+    def _rename_note(self, item: TodoItem, done: bool) -> dict | None:
+        """The PUT body for a renamed item, or None if the rename changes nothing.
+
+        A renamed hand-typed row stores its text in `note`, so the body carries the
+        new text; a renamed product row is refused, since its name lives in Storage.
+        Raises ServiceValidationError before any HTTP call in both cases.
+        """
+        data = self.coordinator.data or {}
+        product_names = {p["id"]: p["name"] for p in data.get("products", [])}
+        row = next(
+            (it for it in data.get("shopping", []) if str(it["id"]) == item.uid), None
+        )
+        if row is None or item.summary is None:
+            return None
+        current = todo_summary(row, product_names)
+        new_text = item.summary.strip()
+        if new_text == current:
+            return None
+        if not new_text:
+            raise ServiceValidationError("The shopping list item needs a text.")
+
+        note = (row.get("note") or "").strip()
+        # Same test as `typed` in todo_items: the note is the summary.
+        if product_names.get(row["product_id"]) != NOTE_SENTINEL_NAME or not note:
+            raise ServiceValidationError(
+                "Rename products in Storage; the to-do list shows the product name"
+            )
+        # todo_summary may have appended a suffix (e.g. " ×2"); keep it out of the note.
+        if current.startswith(note):
+            suffix = current[len(note) :]
+            if suffix and new_text.endswith(suffix):
+                new_text = new_text[: -len(suffix)]
+        return {"done": done, "note": new_text}
+
     async def async_update_todo_item(self, item: TodoItem) -> None:
         done = item.status == TodoItemStatus.COMPLETED
+        payload = self._rename_note(item, done) or {"done": done}
         try:
             async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
                 resp = await client.put(
                     f"{self.coordinator.addon_url}/api/shopping-list/{item.uid}",
-                    json={"done": done},
+                    json=payload,
                 )
                 resp.raise_for_status()
         except (httpx.HTTPError, OSError) as exc:

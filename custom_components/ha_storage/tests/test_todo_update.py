@@ -21,7 +21,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import httpx  # noqa: E402
 from homeassistant.components.todo import TodoItem, TodoItemStatus  # noqa: E402
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+from homeassistant.exceptions import (  # noqa: E402
+    HomeAssistantError,
+    ServiceValidationError,
+)
 
 from ha_storage import todo as todo_mod  # noqa: E402
 
@@ -93,6 +96,25 @@ def _item():
     )
 
 
+@pytest.fixture
+def entity_with_rows(entity):
+    """The entity above, but with products and shopping rows it can look up.
+
+    Row 5 and 7 are hand-typed (product "Muistilappu" + a note); row 6 is a
+    product row ("Maito"). 7 asks for two, so its summary carries " ×2".
+    """
+    entity.coordinator.data = {
+        "products": [{"id": 1, "name": "Muistilappu"}, {"id": 2, "name": "Maito"}],
+        "shopping": [
+            {"id": 5, "product_id": 1, "amount": 1, "done": 0, "note": "Paristoja"},
+            {"id": 6, "product_id": 2, "amount": 1, "done": 0},
+            {"id": 7, "product_id": 1, "amount": 2, "done": 0, "note": "Paristoja"},
+        ],
+    }
+    _FakeClient.put_response = httpx.Response(200, request=httpx.Request("PUT", "http://x"))
+    return entity
+
+
 # --- update ------------------------------------------------------------------
 
 
@@ -122,6 +144,46 @@ async def test_update_success_refreshes_once(entity):
     )
     await entity.async_update_todo_item(_item())
     assert entity.refreshed == [True]
+
+
+async def test_rename_typed_row_sends_new_note(entity_with_rows):
+    """A renamed hand-typed row is saved, not silently undone."""
+    await entity_with_rows.async_update_todo_item(
+        TodoItem(uid="5", summary="AA-paristoja", status=TodoItemStatus.NEEDS_ACTION)
+    )
+    assert _FakeClient.puts == [
+        (f"{ADDON_URL}/api/shopping-list/5", {"done": False, "note": "AA-paristoja"})
+    ]
+    assert entity_with_rows.refreshed == [True]
+
+
+async def test_rename_product_row_is_refused(entity_with_rows):
+    """A product's name lives in Storage, so the to-do card says so and sends nothing."""
+    with pytest.raises(ServiceValidationError) as err:
+        await entity_with_rows.async_update_todo_item(
+            TodoItem(uid="6", summary="Kaurajuoma", status=TodoItemStatus.NEEDS_ACTION)
+        )
+    assert "Rename products in Storage" in str(err.value)
+    assert _FakeClient.puts == []
+    assert entity_with_rows.refreshed == []
+
+
+async def test_rename_keeps_the_amount_suffix_out_of_the_note(entity_with_rows):
+    """Row 7 shows "Paristoja ×2"; renaming it stores only the typed text."""
+    await entity_with_rows.async_update_todo_item(
+        TodoItem(uid="7", summary="AA-paristoja ×2", status=TodoItemStatus.NEEDS_ACTION)
+    )
+    assert _FakeClient.puts == [
+        (f"{ADDON_URL}/api/shopping-list/7", {"done": False, "note": "AA-paristoja"})
+    ]
+
+
+async def test_completing_a_row_sends_only_done(entity_with_rows):
+    """Unchanged behaviour: a check/uncheck PUTs nothing but `done`."""
+    await entity_with_rows.async_update_todo_item(
+        TodoItem(uid="6", summary="Maito", status=TodoItemStatus.COMPLETED)
+    )
+    assert _FakeClient.puts == [(f"{ADDON_URL}/api/shopping-list/6", {"done": True})]
 
 
 # --- delete ------------------------------------------------------------------
