@@ -49,6 +49,36 @@ CONFIRM = ('consume_stock', 'add_stock')
 READ_ONLY = ('find_stock',)
 
 
+def _readback_args(hass, call_args):
+    """The args to read back, with a product's name in place of its id.
+
+    The user can only catch a wrong product by hearing its name, so a read-back
+    of "product id 7" tells them nothing. Only the read-back changes: the key,
+    the once() entry and the call itself stay built from the real call_args.
+    Duck typed over hass.data so llm.py stays loadable without the HA packages.
+    """
+    if "product_id" not in call_args:
+        return call_args
+    try:
+        for entry in (hass.data.get(DOMAIN, {}) if hass else {}).values():
+            data = getattr(entry, "data", None)
+            if not isinstance(data, dict):
+                continue
+            for p in data.get("products") or []:
+                # The assistant may send the id as a number or as a string.
+                if str(p.get("id")) == str(call_args["product_id"]) and p.get("name"):
+                    return {
+                        ("product" if k == "product_id" else k): (
+                            p["name"] if k == "product_id" else v
+                        )
+                        for k, v in call_args.items()
+                    }
+    except Exception:  # noqa: BLE001 - a bad name must not lose the read-back
+        pass
+    # Unknown product: read back the id as before.
+    return call_args
+
+
 class OnceTool(ActionTool):
     """An action that changes something: a replayed call gets the first result,
     and a gated one acts only after the user's yes (confirm.py)."""
@@ -73,7 +103,9 @@ class OnceTool(ActionTool):
         key = f"{self.name} {args}"
         if self._gated and (
             ask := confirm.check(
-                key, confirmed, confirm.summarize(self._action, call_args)
+                key,
+                confirmed,
+                confirm.summarize(self._action, _readback_args(hass, call_args)),
             )
         ):
             return ToolResult(data=ask)
