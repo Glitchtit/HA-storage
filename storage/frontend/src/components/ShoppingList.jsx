@@ -9,7 +9,7 @@ import {
   getUnits,
   getRecipes,
 } from '../api';
-import { unitForProduct } from '../shoppingForm';
+import { searchEdited, unitForProduct } from '../shoppingForm';
 
 export default function ShoppingList() {
   const [items, setItems] = useState([]);
@@ -199,7 +199,7 @@ export default function ShoppingList() {
               onChange={(e) => {
                 setProductSearch(e.target.value);
                 setDropdownOpen(true);
-                if (!e.target.value) setForm((f) => ({ ...f, product_id: '', unit_id: '' }));
+                setForm(searchEdited);
               }}
               onFocus={() => setDropdownOpen(true)}
               className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
