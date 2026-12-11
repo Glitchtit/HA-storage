@@ -336,7 +336,21 @@ def async_register_services(hass: HomeAssistant) -> None:
         if call.data.get("only_missing"):
             payload["ungrouped_only"] = True
         for coord in _coordinators(hass):
-            await _post(coord, "/api/ai/optimize", payload)
+            try:
+                await _post(coord, "/api/ai/optimize", payload)
+            except httpx.HTTPStatusError as err:
+                if err.response.status_code in (400, 409):
+                    # Storage knows why it refused; tell the user that, not a traceback.
+                    try:
+                        detail = err.response.json().get("detail")
+                    except ValueError:  # no JSON body
+                        detail = None
+                    raise ServiceValidationError(
+                        detail if isinstance(detail, str) else "Storage refused to start Optimize."
+                    ) from err
+                raise HomeAssistantError(f"Storage did not start Optimize: {err}") from err
+            except (httpx.HTTPError, OSError) as err:
+                raise HomeAssistantError(f"Storage did not start Optimize: {err}") from err
             await coord.async_request_refresh()
 
     async def handle_digest(call: ServiceCall) -> dict:
