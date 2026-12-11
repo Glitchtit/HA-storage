@@ -274,6 +274,17 @@ class TestBarcodes:
         r = client.post("/api/barcodes", json={"product_id": pid, "barcode": "DUP123"})
         assert r.status_code == 409
 
+    def test_duplicate_barcode_names_owner(self):
+        kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
+        name_a = f"Maito A {id(self)}"
+        name_b = f"Kerma B {id(self)}"
+        pid_a = client.post("/api/products", json={"name": name_a, "unit_id": kpl}).json()["id"]
+        pid_b = client.post("/api/products", json={"name": name_b, "unit_id": kpl}).json()["id"]
+        client.post("/api/barcodes", json={"product_id": pid_a, "barcode": "OWNER123"})
+        r = client.post("/api/barcodes", json={"product_id": pid_b, "barcode": "OWNER123"})
+        assert r.status_code == 409
+        assert name_a in r.json()["detail"]
+
     def test_product_by_barcode(self):
         pid = self._make_product()
         client.post("/api/barcodes", json={"product_id": pid, "barcode": "LOOKUP123"})

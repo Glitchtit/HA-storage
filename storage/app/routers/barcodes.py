@@ -33,9 +33,14 @@ def create_barcode(body: BarcodeCreate):
     conn = _get_db()
     if not conn.execute("SELECT id FROM products WHERE id = ?", (body.product_id,)).fetchone():
         raise HTTPException(400, f"Product {body.product_id} not found")
-    existing = conn.execute("SELECT id FROM barcodes WHERE barcode = ?", (body.barcode,)).fetchone()
+    existing = conn.execute(
+        "SELECT b.id, b.product_id, p.name FROM barcodes b "
+        "LEFT JOIN products p ON p.id = b.product_id WHERE b.barcode = ?",
+        (body.barcode,),
+    ).fetchone()
     if existing:
-        raise HTTPException(409, f"Barcode '{body.barcode}' already exists")
+        name = existing["name"] or f"product {existing['product_id']}"
+        raise HTTPException(409, f"Barcode '{body.barcode}' already belongs to {name}")
     cur = conn.execute(
         "INSERT INTO barcodes (product_id, barcode, pack_size, pack_unit_id) VALUES (?, ?, ?, ?)",
         (body.product_id, body.barcode, body.pack_size, body.pack_unit_id),
