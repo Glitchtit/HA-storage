@@ -53,7 +53,7 @@
 
 1. In HACS open **⋮ → Custom repositories**, add `https://github.com/Glitchtit/HA-storage` with category **Integration**
 2. Download **Storage** and restart Home Assistant
-3. **Settings → Devices & services → Add integration → Storage** (the add-on URL is filled in from the Supervisor when it can be found; otherwise enter it, e.g. `http://homeassistant.local:8099`, and choose how many days count as expiring soon, default 7)
+3. **Settings → Devices & services → Add integration → Storage** (the add-on URL is filled in from the Supervisor when it can be found; otherwise enter it as `http://<hostname>:8099`, where `<hostname>` is the add-on's slug with `_` replaced by `-` (e.g. `http://0a9ed235-ha-storage:8099`), and choose how many days count as expiring soon, default 7)
 
 ## ⚙️ Configuration
 
@@ -68,7 +68,7 @@
 | `house_rules` | `""` | How your household stores things, in your own words, for the AI ("Drinks go in the fridge. Eggs go in the pantry."). Empty uses a built-in default |
 | `debug` | `false` | Verbose logging |
 
-The options are copied into Storage's settings at start, and the **Settings** tab writes to the same values; the latest change wins.
+The add-on options are the source of truth: they are copied into Storage's settings at every start, and the **Settings** tab does not change them.
 
 ## 🏠 In Home Assistant
 
