@@ -107,12 +107,21 @@ class StorageCoordinator(DataUpdateCoordinator):
                     else {"status": "idle", "task_id": None}
                 )
 
-                low_stock = sum(
-                    1
-                    for s in stock_data
-                    if s.get("min_stock_amount", 0) > 0
-                    and s.get("amount", 0) <= s.get("min_stock_amount", 0)
-                )
+                # Counted the way the Dashboard does: /api/stock leaves out
+                # products with no stock at all, so go over the products and
+                # look their stock up. A concept holds what its products hold.
+                stock_by_product = {s.get("product_id"): s for s in stock_data}
+                low_stock = 0
+                for p in products_data:
+                    min_amt = p.get("min_stock_amount") or 0
+                    if not p.get("active") or min_amt <= 0:
+                        continue
+                    if p.get("kind") == "concept" and p.get("subtree_amount") is not None:
+                        amount = p["subtree_amount"]
+                    else:
+                        amount = stock_by_product.get(p.get("id"), {}).get("amount", 0)
+                    if amount < min_amt:
+                        low_stock += 1
                 shopping_pending = sum(1 for i in shopping_data if not i.get("done"))
 
                 return {

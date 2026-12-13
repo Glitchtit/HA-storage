@@ -1,6 +1,6 @@
 """A saved stock change must survive a broken minimum-stock sync: when the
-sync raises after the change is committed, the five endpoints that call it
-still answer success (WRE-623/WRE-656)."""
+sync raises after the change is committed, the endpoints that call it
+still answer success (WRE-623/WRE-656/WRE-703)."""
 from __future__ import annotations
 
 import os
@@ -87,3 +87,17 @@ class TestSyncNeverFailsSavedChange:
         assert r.status_code == 200, r.text
         detail = client.get(f"/api/products/{pid}").json()
         assert detail["min_stock_amount"] == 2
+
+    def test_reconcile_apply_answers_success_and_links_when_sync_breaks(self, monkeypatch):
+        concept = client.post("/api/products", json={
+            "name": "Maito s703", "unit_id": _u("kpl"), "kind": "concept"}).json()["id"]
+        bought = _mk("Valio maito s703")
+        row = client.post("/api/shopping-list", json={"product_id": concept, "amount": 1}).json()["id"]
+        monkeypatch.setattr("routers.shopping.sync_auto_shopping", _broken_sync)
+        r = client.post("/api/shopping-list/reconcile/apply", json={"matches": [{
+            "shopping_row_id": row, "bought_product_id": bought, "amount": 1,
+            "confidence": "high", "shopping_name": "Maito", "bought_name": "Valio maito"}]})
+        assert r.status_code == 200, r.text
+        assert r.json()["applied"] == [row]
+        # the confirmed cross-brand match is still linked under the concept
+        assert client.get(f"/api/products/{bought}").json()["parent_id"] == concept

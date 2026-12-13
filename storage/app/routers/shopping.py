@@ -568,7 +568,11 @@ def reconcile_apply(body: ReconcileApplyRequest):
     if applied:
         conn.commit()
         log.info("Reconcile apply: applied=%d, skipped=%d", len(applied), len(skipped))
-        sync_auto_shopping(conn)
+        try:
+            sync_auto_shopping(conn)
+        except Exception as exc:  # noqa: BLE001 — the decrements are saved; the sync never fails them
+            conn.rollback()
+            log.warning("Minimum-stock sync after reconcile apply failed: %s", exc)
     for bought_id, parent_id in links_to_apply:
         try:
             apply_link(conn, bought_id, parent_id,

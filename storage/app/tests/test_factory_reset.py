@@ -72,3 +72,26 @@ def test_reset_wipes_history_aliases_bundles_and_stores(own_db):
     # Defaults are seeded again
     assert client.get("/api/units").json()
     assert client.get("/api/locations").json()
+
+
+def test_reset_keeps_the_ai_settings_from_the_options(own_db, tmp_path, monkeypatch):
+    import json
+
+    import database
+
+    opts = tmp_path / "options.json"
+    opts.write_text(json.dumps({"ai_provider": "claude", "claude_api_key": "sk-test"}))
+    monkeypatch.setattr(database, "_OPTIONS_FILE", opts)
+    conn = get_db(own_db)
+    try:
+        database.sync_from_options(conn)
+    finally:
+        conn.close()
+    before = client.get("/api/config/ai").json()
+    assert before["provider"] == "claude" and before["claude_api_key"] == "sk-test"
+
+    assert client.post("/api/reset").status_code == 200
+
+    after = client.get("/api/config/ai").json()
+    assert after["provider"] == "claude"
+    assert after["claude_api_key"] == "sk-test"

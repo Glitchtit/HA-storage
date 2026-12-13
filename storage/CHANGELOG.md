@@ -1,3 +1,11 @@
+## 0.31.10
+
+- Factory reset keeps the AI settings from the add-on options, so AI works right after a reset instead of only after a restart
+- Emptying an AI key in the add-on options removes it, so Storage and the sister apps stop using it; an emptied Claude model uses the current default
+- Food added from a receipt gets the local date and the product's shelf life, so a shelf life the AI sets later applies to it too
+- Confirming shopping-trip matches no longer fails after saving, and still saves the brand links, when updating the shopping list fails
+- Integration 0.6.26: the Low Stock sensor counts products that are out of stock, and no longer counts one sitting exactly at its minimum
+
 ## 0.31.9
 
 - A consume, undo, lot delete, spoil or product edit that was saved no longer answers an error when updating the shopping list fails afterwards, so Assist no longer retries and consumes twice

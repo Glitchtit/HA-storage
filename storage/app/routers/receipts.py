@@ -98,11 +98,18 @@ def commit_receipt_endpoint(body: ReceiptCommitRequest):
                     continue
 
             unit_id = line.unit_id or product["unit_id"]
+            # Dated like /stock/add without an explicit date: local purchase
+            # date plus a best_before_days snapshot, so a later shelf-life
+            # change by the AI rebases this lot too.
+            purchased_date = conn.execute(
+                "SELECT date('now', 'localtime') AS d"
+            ).fetchone()["d"]
+            bb_days = int(product["default_best_before_days"] or 0)
             best_before = None
-            if product["default_best_before_days"]:
+            if bb_days > 0:
                 row = conn.execute(
-                    "SELECT date('now', 'localtime', '+' || ? || ' days') AS d",
-                    (product["default_best_before_days"],),
+                    "SELECT date(?, '+' || ? || ' days') AS d",
+                    (purchased_date, bb_days),
                 ).fetchone()
                 best_before = row["d"]
 
@@ -116,8 +123,10 @@ def commit_receipt_endpoint(body: ReceiptCommitRequest):
 
             cur = conn.execute(
                 "INSERT INTO stock (product_id, location_id, amount, unit_id, "
-                "best_before_date, price_paid) VALUES (?, ?, ?, ?, ?, ?)",
-                (line.product_id, location_id, line.amount, unit_id, best_before, price_paid),
+                "best_before_date, best_before_days, purchased_date, price_paid) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (line.product_id, location_id, line.amount, unit_id,
+                 best_before, bb_days, purchased_date, price_paid),
             )
             log_event(
                 conn,

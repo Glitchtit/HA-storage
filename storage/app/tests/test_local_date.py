@@ -54,3 +54,46 @@ class TestLocalDate:
             else:
                 os.environ["TZ"] = old_tz
             time.tzset()
+
+    def test_receipt_commit_uses_local_date(self):
+        tz = "Etc/GMT-14" if datetime.now(timezone.utc).hour >= 12 else "Etc/GMT+12"
+        old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = tz
+        time.tzset()
+        try:
+            pid = _mk("Local date receipt product")
+            r = client.post("/api/receipts/commit",
+                            json={"lines": [{"product_id": pid, "amount": 1}]})
+            assert r.json()["added"] == 1
+            lots = client.get(f"/api/stock/product/{pid}").json()
+            assert lots[0]["purchased_date"] == datetime.now().date().isoformat()
+        finally:
+            if old_tz is None:
+                del os.environ["TZ"]
+            else:
+                os.environ["TZ"] = old_tz
+            time.tzset()
+
+
+def test_receipt_lot_is_rebased_like_a_stock_add_lot():
+    """WRE-699: a receipt lot kept its 60-day date after the AI set a shelf life."""
+    from main import get_connection
+    import enrich
+
+    pid = _mk("Receipt rebase product")
+    added = client.post("/api/stock/add", json={"product_id": pid, "amount": 1}).json()
+    r = client.post("/api/receipts/commit",
+                    json={"lines": [{"product_id": pid, "amount": 1}]})
+    assert r.json()["added"] == 1
+    lots = {l["id"]: l for l in client.get(f"/api/stock/product/{pid}").json()}
+    receipt_id = next(i for i in lots if i != added["id"])
+    assert lots[receipt_id]["best_before_days"] is not None
+
+    old = client.get(f"/api/products/{pid}").json()["default_best_before_days"]
+    conn = get_connection()
+    enrich._rebase_inherited_stock_dates(conn, pid, int(old or 0), 7)
+    conn.commit()
+
+    lots = {l["id"]: l for l in client.get(f"/api/stock/product/{pid}").json()}
+    assert lots[receipt_id]["best_before_date"] == lots[added["id"]]["best_before_date"]
+    assert lots[receipt_id]["best_before_days"] == 7
