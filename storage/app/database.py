@@ -879,13 +879,13 @@ _OPTIONS_CONFIG_MAP = {
     "optimize_batch_size": "optimize_batch_size",
     "house_rules": "ai_house_rules",
 }
-# Options whose empty value means "use the default" rather than "unchanged".
-_CLEARABLE_OPTIONS = {"house_rules"}
 
 
 def sync_from_options(conn: sqlite3.Connection) -> None:
-    """Read /data/options.json (HA Supervisor add-on config) and upsert non-empty
-    values into the config table so settings set in the HA UI take effect.
+    """Copy /data/options.json (HA Supervisor add-on config) into the config
+    table. The options are the source of truth: an option that is empty or
+    missing removes its row, so a cleared API key is no longer used or handed
+    to the sister apps, and readers fall back to their built-in default.
     """
     import json as _json
 
@@ -900,12 +900,10 @@ def sync_from_options(conn: sqlite3.Connection) -> None:
     synced = 0
     for opt_key, config_key in _OPTIONS_CONFIG_MAP.items():
         val = opts.get(opt_key)
-        if opt_key in _CLEARABLE_OPTIONS and val == "":
-            # Emptied in the options form: back to the built-in default.
+        if val is None or val == "":
+            # Emptied or removed in the options form: back to the default.
             conn.execute("DELETE FROM config WHERE key = ?", (config_key,))
             synced += 1
-            continue
-        if val is None or val == "":
             continue
         conn.execute(
             "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)",
