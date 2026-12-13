@@ -122,8 +122,8 @@ def factory_reset():
     resets auto-increment IDs, and re-seeds standard units, conversions,
     and locations so the app is in a clean initial state.
     """
-    from main import get_connection, DATA_DIR
-    from database import init_db
+    from main import get_connection, DATA_DIR, _seed_config
+    from database import init_db, sync_from_options
 
     conn = get_connection()
 
@@ -152,6 +152,10 @@ def factory_reset():
 
         # Re-seed units, conversions, locations
         init_db(conn)
+        # The config table went too: write the add-on options back, as at
+        # start, so the AI provider and keys work without a restart.
+        sync_from_options(conn)
+        _seed_config(conn)
 
     except Exception as e:
         log.exception("Factory reset failed: %s", e)
