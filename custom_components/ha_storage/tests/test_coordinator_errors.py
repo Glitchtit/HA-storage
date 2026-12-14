@@ -107,3 +107,21 @@ def test_all_200_returns_the_fetched_data():
     finally:
         monkey.undo()
     assert data["stock"] == [STOCK_ROW]
+
+
+def test_digest_timeout_is_tolerated():
+    # The digest is optional: a fetch that raises (here a timeout) leaves the
+    # digest sensors at their defaults instead of failing the whole refresh.
+    base = _handler("/nope", 200)
+
+    def handler(request):
+        if request.url.path == "/api/stats/digest":
+            raise httpx.ReadTimeout("digest slow", request=request)
+        return base(request)
+
+    c, monkey = _build(handler)
+    try:
+        data = asyncio.run(c._async_update_data())
+    finally:
+        monkey.undo()
+    assert data["digest"] is None

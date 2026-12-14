@@ -9,7 +9,7 @@ import {
   getUnits,
   getRecipes,
 } from '../api';
-import { searchEdited, unitForProduct } from '../shoppingForm';
+import { searchEdited, shoppingQty, unitForProduct } from '../shoppingForm';
 
 export default function ShoppingList() {
   const [items, setItems] = useState([]);
@@ -355,7 +355,7 @@ function ShoppingRow({ item, productMap, unitMap, recipeMap, onToggle, onDelete 
           </span>
 
           <span className={`text-xs ${done ? 'text-gray-600' : 'text-gray-400'}`}>
-            {item.amount ?? 1}{unit ? ` ${unit.name}` : ''}
+            {shoppingQty(item, unit)}
           </span>
 
           {recipe && (
