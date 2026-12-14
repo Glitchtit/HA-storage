@@ -1,7 +1,7 @@
 {
   "domain": "ha_storage",
   "name": "Storage",
-  "version": "0.6.26",
+  "version": "0.6.27",
   "documentation": "https://github.com/Glitchtit/HA-storage",
   "requirements": [
     "httpx>=0.28.0"

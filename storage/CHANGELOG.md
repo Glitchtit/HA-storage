@@ -1,3 +1,8 @@
+## 0.31.11
+
+- Shopping list: amounts show rounded as "2,1 kg" instead of "2.0999999999999996 Kilogram"
+- Integration 0.6.27: a slow or failed weekly digest no longer makes every Storage sensor unavailable
+
 ## 0.31.10
 
 - Factory reset keeps the AI settings from the add-on options, so AI works right after a reset instead of only after a restart
