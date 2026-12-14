@@ -74,7 +74,7 @@ class StorageCoordinator(DataUpdateCoordinator):
                 if isinstance(digest_result, Exception):
                     _LOGGER.debug("Digest fetch failed (older add-on?): %s", digest_result)
                     digest_data = None
-                    results = results[:-1] + (None,)
+                    results = [*results[:-1], None]
                 else:
                     digest_data = (
                         digest_result.json() if digest_result.status_code == 200 else None
