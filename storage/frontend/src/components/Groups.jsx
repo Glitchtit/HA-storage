@@ -37,8 +37,8 @@ export default function Groups() {
     try {
       await deleteProductGroup(id);
       await load();
-    } catch {
-      setError('Product group is used by products and cannot be deleted');
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Delete failed');
     }
   };
 
