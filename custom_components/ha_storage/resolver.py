@@ -141,20 +141,24 @@ def match_location(location: str | None, locations: list[dict]) -> dict | None:
 def find_stock(
     entries: list[dict],
     locations: list[dict],
+    units: list[dict],
     name: str | None = None,
     location: str | None = None,
     expiring_by: str | None = None,
 ) -> dict:
-    """What is in stock, one row per product and location, for an agent to read.
+    """What is in stock, one row per product, location and unit, for an agent to read.
 
     `entries` are /api/stock/entries rows and `locations` /api/locations rows.
     A row's `best_before` is the earliest date among its lots. `expiring_by`
     (an ISO date) keeps only rows that expire on or before it, soonest first.
     A name that matches nothing still returns every row (of the location, when
     given): product names are Finnish, so "fries" finds no "ranskalaiset" and
-    the agent has to pick the product from the list itself.
+    the agent has to pick the product from the list itself. Each row's `unit`
+    is its unit's abbreviation (None when unknown) and its `amount` is the sum
+    of the lots in that unit, rounded to 3 decimals.
     """
     loc_names = {loc["id"]: loc["name"] for loc in locations}
+    unit_abbrevs = {unit["id"]: unit.get("abbreviation") for unit in units}
     loc = match_location(location, locations)
     if loc is None and (location or "").strip():
         return {"error": f"Unknown location '{location}'. Locations: {', '.join(loc_names.values())}."}
@@ -163,12 +167,14 @@ def find_stock(
     for entry in entries:
         if loc is not None and entry.get("location_id") != loc["id"]:
             continue
+        unit_id = entry.get("unit_id")
         row = totals.setdefault(
-            (entry["product_id"], entry.get("location_id")),
+            (entry["product_id"], entry.get("location_id"), unit_id),
             {
                 "product_id": entry["product_id"],
                 "name": entry["product_name"],
                 "location": loc_names.get(entry.get("location_id"), "unknown"),
+                "unit": unit_abbrevs.get(unit_id),
                 "amount": 0,
             },
         )
@@ -176,6 +182,8 @@ def find_stock(
         best_before = entry.get("best_before_date")
         if best_before and best_before < row.get("best_before", "9999"):
             row["best_before"] = best_before
+    for row in totals.values():
+        row["amount"] = round(row["amount"], 3)
     rows = sorted(totals.values(), key=lambda r: r["name"].casefold())
     if expiring_by:
         rows = sorted(

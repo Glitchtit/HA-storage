@@ -216,11 +216,15 @@ LOCATIONS = [
     {"id": 1, "name": "Fridge", "description": "Jääkaappi"},
     {"id": 3, "name": "Freezer", "description": "Pakastin"},
 ]
+UNITS = [
+    {"id": 1, "name": "Piece", "abbreviation": "kpl"},
+    {"id": 2, "name": "Gram", "abbreviation": "g"},
+]
 ENTRIES = [
-    {"product_id": 728, "product_name": "Oolannin ranskalaiset 500g", "location_id": 3, "amount": 1.0},
-    {"product_id": 728, "product_name": "Oolannin ranskalaiset 500g", "location_id": 3, "amount": 3.0},
-    {"product_id": 9, "product_name": "Taffel Snacks Fries 180g", "location_id": 1, "amount": 1.0},
-    {"product_id": 5, "product_name": "Herne pakaste", "location_id": 3, "amount": 2.0},
+    {"product_id": 728, "product_name": "Oolannin ranskalaiset 500g", "location_id": 3, "unit_id": 1, "amount": 1.0},
+    {"product_id": 728, "product_name": "Oolannin ranskalaiset 500g", "location_id": 3, "unit_id": 1, "amount": 3.0},
+    {"product_id": 9, "product_name": "Taffel Snacks Fries 180g", "location_id": 1, "unit_id": 1, "amount": 1.0},
+    {"product_id": 5, "product_name": "Herne pakaste", "location_id": 3, "unit_id": 1, "amount": 2.0},
 ]
 
 
@@ -231,46 +235,77 @@ def test_location_matches_name_then_description():
 
 
 def test_stock_is_summed_per_product_and_location():
-    result = find_stock(ENTRIES, LOCATIONS, "ranskalaiset", "Freezer")
+    result = find_stock(ENTRIES, LOCATIONS, UNITS, "ranskalaiset", "Freezer")
     assert result["stock"] == [
-        {"product_id": 728, "name": "Oolannin ranskalaiset 500g", "location": "Freezer", "amount": 4.0}
+        {
+            "product_id": 728,
+            "name": "Oolannin ranskalaiset 500g",
+            "location": "Freezer",
+            "unit": "kpl",
+            "amount": 4.0,
+        }
     ]
 
 
 def test_an_english_word_with_no_hit_lists_the_whole_location():
     # "fries" is not in any freezer product name: the agent gets the freezer to choose from.
-    result = find_stock(ENTRIES, LOCATIONS, "fries", "freezer")
+    result = find_stock(ENTRIES, LOCATIONS, UNITS, "fries", "freezer")
     assert [r["product_id"] for r in result["stock"]] == [5, 728]
     assert "everything in stock in Freezer" in result["note"]
 
 
 def test_an_unknown_location_names_the_real_ones():
-    assert find_stock(ENTRIES, LOCATIONS, None, "garage") == {
+    assert find_stock(ENTRIES, LOCATIONS, UNITS, None, "garage") == {
         "error": "Unknown location 'garage'. Locations: Fridge, Freezer."
     }
 
 
 def test_no_filters_returns_everything():
-    assert len(find_stock(ENTRIES, LOCATIONS)["stock"]) == 3
+    assert len(find_stock(ENTRIES, LOCATIONS, UNITS)["stock"]) == 3
+
+
+def test_rows_say_their_unit_and_round():
+    entries = [
+        {"product_id": 7, "product_name": "Jauheliha", "location_id": 1, "unit_id": 2, "amount": 400.0},
+        {"product_id": 8, "product_name": "Maito", "location_id": 1, "unit_id": 1, "amount": 1 - 0.7},
+    ]
+    rows = {r["name"]: r for r in find_stock(entries, LOCATIONS, UNITS)["stock"]}
+    assert rows["Jauheliha"]["unit"] == "g"
+    assert rows["Jauheliha"]["amount"] == 400.0
+    assert rows["Maito"]["amount"] == 0.3
+
+
+def test_lots_in_different_units_are_separate_rows():
+    entries = [
+        {"product_id": 7, "product_name": "Jauheliha", "location_id": 1, "unit_id": 1, "amount": 2.0},
+        {"product_id": 7, "product_name": "Jauheliha", "location_id": 1, "unit_id": 2, "amount": 500.0},
+    ]
+    rows = {(r["unit"], r["amount"]) for r in find_stock(entries, LOCATIONS, UNITS)["stock"]}
+    assert rows == {("kpl", 2.0), ("g", 500.0)}
+
+
+def test_an_unknown_unit_id_gives_a_none_unit():
+    entries = [{"product_id": 7, "product_name": "Jauheliha", "location_id": 1, "unit_id": 99, "amount": 1.0}]
+    assert find_stock(entries, LOCATIONS, UNITS)["stock"][0]["unit"] is None
 
 
 DATED = [
-    {"product_id": 1, "product_name": "Kananmuna 6kpl", "location_id": 1, "amount": 1.0, "best_before_date": "2026-11-20"},
-    {"product_id": 1, "product_name": "Kananmuna 6kpl", "location_id": 1, "amount": 1.0, "best_before_date": "2026-11-15"},
-    {"product_id": 2, "product_name": "Jogurtti", "location_id": 1, "amount": 2.0, "best_before_date": "2026-11-10"},
-    {"product_id": 3, "product_name": "Riisi", "location_id": 1, "amount": 1.0, "best_before_date": None},
-    {"product_id": 4, "product_name": "Voi", "location_id": 1, "amount": 1.0, "best_before_date": "2026-12-24"},
+    {"product_id": 1, "product_name": "Kananmuna 6kpl", "location_id": 1, "unit_id": 1, "amount": 1.0, "best_before_date": "2026-11-20"},
+    {"product_id": 1, "product_name": "Kananmuna 6kpl", "location_id": 1, "unit_id": 1, "amount": 1.0, "best_before_date": "2026-11-15"},
+    {"product_id": 2, "product_name": "Jogurtti", "location_id": 1, "unit_id": 1, "amount": 2.0, "best_before_date": "2026-11-10"},
+    {"product_id": 3, "product_name": "Riisi", "location_id": 1, "unit_id": 1, "amount": 1.0, "best_before_date": None},
+    {"product_id": 4, "product_name": "Voi", "location_id": 1, "unit_id": 1, "amount": 1.0, "best_before_date": "2026-12-24"},
 ]
 
 
 def test_a_row_carries_its_earliest_best_before():
-    rows = {r["product_id"]: r for r in find_stock(DATED, LOCATIONS)["stock"]}
+    rows = {r["product_id"]: r for r in find_stock(DATED, LOCATIONS, UNITS)["stock"]}
     assert rows[1]["best_before"] == "2026-11-15"
     assert "best_before" not in rows[3]
 
 
 def test_expiring_by_keeps_only_what_expires_by_then_soonest_first():
-    result = find_stock(DATED, LOCATIONS, expiring_by="2026-11-18")
+    result = find_stock(DATED, LOCATIONS, UNITS, expiring_by="2026-11-18")
     # The yoghurt is already past its date, the eggs are next; no date and later dates drop out.
     assert [(r["name"], r["best_before"]) for r in result["stock"]] == [
         ("Jogurtti", "2026-11-10"),
