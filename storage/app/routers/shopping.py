@@ -594,7 +594,7 @@ def clear_done():
 @router.post("/shopping-list", response_model=ShoppingItem, status_code=201)
 def add_shopping_item(body: ShoppingItemCreate, response: Response):
     conn = _get_db()
-    product = conn.execute("SELECT id, name, kind FROM products WHERE id = ?", (body.product_id,)).fetchone()
+    product = conn.execute("SELECT id, name, kind, unit_id FROM products WHERE id = ?", (body.product_id,)).fetchone()
     if not product:
         raise HTTPException(400, f"Product {body.product_id} not found")
     if body.auto_added and product["kind"] == "concept":
@@ -609,24 +609,32 @@ def add_shopping_item(body: ShoppingItemCreate, response: Response):
     # A plain manual add (no note, no recipe attribution) merges into an
     # existing plain manual row for the same product+unit instead of creating
     # a duplicate — re-scanning or re-picking a product means "+N", not a new
-    # row. Excluded on purpose: noted rows (free-text Muistilappu entries share
-    # one sentinel product and differ only by note), recipe-attributed rows,
-    # bundle-attributed rows, done rows (active shopping-trip history), and
-    # auto_added rows (their amount is owned by sync_auto_shopping's
-    # live-deficit reconciliation). Bundle rows are excluded so a plain re-add
-    # never double-counts or un-badges them. Returns 200 on merge vs 201 on create.
+    # row. A NULL unit and the product's own unit count as the same unit (the
+    # web UI sends the product's unit, HA sends none); a different explicit
+    # unit still matches exactly. Excluded on purpose: noted rows (free-text
+    # Muistilappu entries share one sentinel product and differ only by note),
+    # recipe-attributed rows, bundle-attributed rows, done rows (active
+    # shopping-trip history), and auto_added rows (their amount is owned by
+    # sync_auto_shopping's live-deficit reconciliation). Bundle rows are
+    # excluded so a plain re-add never double-counts or un-badges them.
+    # Returns 200 on merge vs 201 on create.
     if not body.auto_added and not body.note and body.recipe_id is None:
+        same_unit = body.unit_id is None or body.unit_id == product["unit_id"]
+        if same_unit:
+            unit_cond, unit_param = "(unit_id IS NULL OR unit_id = ?)", product["unit_id"]
+        else:
+            unit_cond, unit_param = "unit_id IS ?", body.unit_id
         existing = conn.execute(
-            """
+            f"""
             SELECT id FROM shopping_list
             WHERE product_id = ? AND done = 0 AND auto_added = 0
               AND recipe_id IS NULL AND bundle_id IS NULL
               AND (note IS NULL OR note = '')
-              AND unit_id IS ?
+              AND {unit_cond}
             ORDER BY created_at ASC, id ASC
             LIMIT 1
             """,
-            (body.product_id, body.unit_id),
+            (body.product_id, unit_param),
         ).fetchone()
         if existing:
             conn.execute(
