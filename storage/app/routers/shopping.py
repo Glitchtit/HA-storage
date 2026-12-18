@@ -108,14 +108,15 @@ def sync_auto_shopping(conn) -> dict:
       since it was created must shrink it (buy 2 of a 3-deficit item → the row
       now reads 1), not leave it frozen at the original deficit.
     * If current total stock is **at or above** the threshold, delete any
-      existing ``auto_added = 1`` row that is **not yet done** — the user has
-      already restocked, so the auto-added entry is stale.
+      existing ``auto_added = 1`` row, ticked or not — the user has already
+      restocked, so the auto-added entry is stale. A ticked one left in place
+      would suppress the next shortage's row for good.
 
     Rows the user added manually (``auto_added = 0``) are never touched here
     (their amount is decremented on purchase by ``consume_shopping_for_purchase``
-    instead), and rows that are already ``done = 1`` are preserved so we don't
-    yank items out from under an active shopping trip. A manual or done row also
-    suppresses auto-add so we never create a duplicate.
+    instead). A manual row, or a ticked row while stock is still below the
+    threshold (bought on the current trip, not yet scanned in), suppresses
+    auto-add so we never create a duplicate.
 
     Returns a dict with ``added``, ``removed`` and ``updated`` counts for
     callers/logging.
@@ -180,7 +181,7 @@ def sync_auto_shopping(conn) -> dict:
             added += 1
         else:
             cur = conn.execute(
-                "DELETE FROM shopping_list WHERE product_id = ? AND auto_added = 1 AND done = 0",
+                "DELETE FROM shopping_list WHERE product_id = ? AND auto_added = 1",
                 (pid,),
             )
             if cur.rowcount:

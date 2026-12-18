@@ -693,26 +693,46 @@ class TestShoppingList:
         items_after = [i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid]
         assert items_after == []
 
-    def test_auto_sync_keeps_done_rows(self):
+    def _ticked_min_stock_row(self, name):
         kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
         loc_id = client.get("/api/locations").json()[0]["id"]
         pid = client.post(
             "/api/products",
-            json={"name": f"AutoDone_{id(self)}", "unit_id": kpl, "min_stock_amount": 1},
+            json={"name": name, "unit_id": kpl, "min_stock_amount": 1},
         ).json()["id"]
-
-        # Auto-added by sync, then user marks it done
+        # Auto-added by sync, then ticked off in the HA to-do
         client.post("/api/shopping-list/sync")
         item = next(i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid)
         client.put(f"/api/shopping-list/{item['id']}", json={"done": True})
+        return pid, loc_id
 
-        # Restock — sync must NOT delete a done row (preserves shopping trip history)
+    def _rows(self, pid):
+        return [i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid]
+
+    def test_auto_sync_keeps_ticked_row_until_restocked(self):
+        pid, _ = self._ticked_min_stock_row(f"AutoTicked_{id(self)}")
+        # Ticked mid-trip, not yet scanned in: no second open row appears
+        client.post("/api/shopping-list/sync")
+        kept = self._rows(pid)
+        assert len(kept) == 1 and kept[0]["done"] is True
+
+    def test_auto_sync_removes_ticked_row_on_restock(self):
+        pid, loc_id = self._ticked_min_stock_row(f"AutoDone_{id(self)}")
         client.post(
             "/api/stock/add",
             json={"product_id": pid, "amount": 3, "location_id": loc_id},
         )
-        kept = [i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid]
-        assert len(kept) == 1 and kept[0]["done"] is True
+        assert self._rows(pid) == []
+
+    def test_ticked_row_never_cleared_does_not_block_next_shortage(self):
+        # WRE-863: nobody presses 'Clear completed'; when the product runs out
+        # again it must come back on the list.
+        pid, loc_id = self._ticked_min_stock_row(f"AutoAgain_{id(self)}")
+        client.post("/api/stock/add", json={"product_id": pid, "amount": 1, "location_id": loc_id})
+        client.post("/api/stock/consume", json={"product_id": pid, "amount": 1})
+        client.post("/api/shopping-list/sync")
+        rows = self._rows(pid)
+        assert [(r["done"], r["auto_added"], r["amount"]) for r in rows] == [(False, True, 1.0)]
 
 
 # ── Shopping Proposal (predictive) ─────────────────────────────────────────
