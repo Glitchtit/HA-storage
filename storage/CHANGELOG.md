@@ -1,3 +1,13 @@
+## 0.31.13
+
+- Two phones using the same item at once no longer lose one of the changes: consume, open, move and spoil each finish before the next one reads the stock
+- Shopping list: an item added from the web and the same item added from Home Assistant merge into one row
+- Shopping list: a minimum-stock row of something kept in packs or pieces asks for whole packs (2, not 1,5)
+- Moving stock to the location it is already in is refused, so undo keeps working
+- Food thrown away as spoiled is valued at what was paid for it, not only at the product's price
+- A ticked minimum-stock row that is never cleared is removed on restock, so the item comes back on the list next time it runs low
+- Integration 0.6.29: the Barcode Queue sensor counts only barcodes still waiting, not every one ever scanned
+
 ## 0.31.12
 
 - Shopping list: changing the amount or unit of a minimum-stock row keeps your value; the row becomes yours and sync no longer resets it to the deficit (e.g. 500 g stepped to packs came back as 500 packs)

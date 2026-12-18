@@ -108,14 +108,15 @@ def sync_auto_shopping(conn) -> dict:
       since it was created must shrink it (buy 2 of a 3-deficit item → the row
       now reads 1), not leave it frozen at the original deficit.
     * If current total stock is **at or above** the threshold, delete any
-      existing ``auto_added = 1`` row that is **not yet done** — the user has
-      already restocked, so the auto-added entry is stale.
+      existing ``auto_added = 1`` row, ticked or not — the user has already
+      restocked, so the auto-added entry is stale. A ticked one left in place
+      would suppress the next shortage's row for good.
 
     Rows the user added manually (``auto_added = 0``) are never touched here
     (their amount is decremented on purchase by ``consume_shopping_for_purchase``
-    instead), and rows that are already ``done = 1`` are preserved so we don't
-    yank items out from under an active shopping trip. A manual or done row also
-    suppresses auto-add so we never create a duplicate.
+    instead). A manual row, or a ticked row while stock is still below the
+    threshold (bought on the current trip, not yet scanned in), suppresses
+    auto-add so we never create a duplicate.
 
     Returns a dict with ``added``, ``removed`` and ``updated`` counts for
     callers/logging.
@@ -139,6 +140,12 @@ def sync_auto_shopping(conn) -> dict:
         have = min_amt if (h.unknown_lots and h.amount < min_amt) else h.amount
         if have < min_amt:
             need = max(1.0, min_amt - have)
+            side = row_unit(cat, pid, r["unit_id"])
+            if side is not None and side[1] in (PACKAGE, COUNT):
+                # A product kept in packages or pieces has no half a package to
+                # buy: round the deficit up so the row reads 'Maito ×2', not
+                # 'Maito ×1,5'. Mass and volume keep their fraction.
+                need = float(math.ceil(need - 1e-9))
             auto_row = conn.execute(
                 "SELECT id, amount FROM shopping_list"
                 " WHERE product_id = ? AND auto_added = 1 AND done = 0 LIMIT 1",
@@ -174,7 +181,7 @@ def sync_auto_shopping(conn) -> dict:
             added += 1
         else:
             cur = conn.execute(
-                "DELETE FROM shopping_list WHERE product_id = ? AND auto_added = 1 AND done = 0",
+                "DELETE FROM shopping_list WHERE product_id = ? AND auto_added = 1",
                 (pid,),
             )
             if cur.rowcount:
@@ -594,7 +601,7 @@ def clear_done():
 @router.post("/shopping-list", response_model=ShoppingItem, status_code=201)
 def add_shopping_item(body: ShoppingItemCreate, response: Response):
     conn = _get_db()
-    product = conn.execute("SELECT id, name, kind FROM products WHERE id = ?", (body.product_id,)).fetchone()
+    product = conn.execute("SELECT id, name, kind, unit_id FROM products WHERE id = ?", (body.product_id,)).fetchone()
     if not product:
         raise HTTPException(400, f"Product {body.product_id} not found")
     if body.auto_added and product["kind"] == "concept":
@@ -609,24 +616,32 @@ def add_shopping_item(body: ShoppingItemCreate, response: Response):
     # A plain manual add (no note, no recipe attribution) merges into an
     # existing plain manual row for the same product+unit instead of creating
     # a duplicate — re-scanning or re-picking a product means "+N", not a new
-    # row. Excluded on purpose: noted rows (free-text Muistilappu entries share
-    # one sentinel product and differ only by note), recipe-attributed rows,
-    # bundle-attributed rows, done rows (active shopping-trip history), and
-    # auto_added rows (their amount is owned by sync_auto_shopping's
-    # live-deficit reconciliation). Bundle rows are excluded so a plain re-add
-    # never double-counts or un-badges them. Returns 200 on merge vs 201 on create.
+    # row. A NULL unit and the product's own unit count as the same unit (the
+    # web UI sends the product's unit, HA sends none); a different explicit
+    # unit still matches exactly. Excluded on purpose: noted rows (free-text
+    # Muistilappu entries share one sentinel product and differ only by note),
+    # recipe-attributed rows, bundle-attributed rows, done rows (active
+    # shopping-trip history), and auto_added rows (their amount is owned by
+    # sync_auto_shopping's live-deficit reconciliation). Bundle rows are
+    # excluded so a plain re-add never double-counts or un-badges them.
+    # Returns 200 on merge vs 201 on create.
     if not body.auto_added and not body.note and body.recipe_id is None:
+        same_unit = body.unit_id is None or body.unit_id == product["unit_id"]
+        if same_unit:
+            unit_cond, unit_param = "(unit_id IS NULL OR unit_id = ?)", product["unit_id"]
+        else:
+            unit_cond, unit_param = "unit_id IS ?", body.unit_id
         existing = conn.execute(
-            """
+            f"""
             SELECT id FROM shopping_list
             WHERE product_id = ? AND done = 0 AND auto_added = 0
               AND recipe_id IS NULL AND bundle_id IS NULL
               AND (note IS NULL OR note = '')
-              AND unit_id IS ?
+              AND {unit_cond}
             ORDER BY created_at ASC, id ASC
             LIMIT 1
             """,
-            (body.product_id, body.unit_id),
+            (body.product_id, unit_param),
         ).fetchone()
         if existing:
             conn.execute(

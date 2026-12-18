@@ -17,7 +17,7 @@ os.makedirs(os.path.join(os.environ["DATA_DIR"], "images", "recipes"), exist_ok=
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient
-from main import app
+from main import app, get_connection
 
 client = TestClient(app)
 
@@ -470,6 +470,20 @@ class TestStock:
         assert r.status_code == 200
         assert r.json()["transferred"] == 3
 
+    def test_transfer_to_same_location_is_refused(self):
+        pid, kpl, loc = self._make_product_with_location()
+        from_loc = client.get("/api/locations").json()[0]["id"]
+        lot = client.post("/api/stock/add", json={
+            "product_id": pid, "amount": 2, "location_id": from_loc
+        }).json()
+        r = client.post("/api/stock/transfer", json={
+            "product_id": pid, "amount": 2,
+            "from_location_id": from_loc, "to_location_id": from_loc
+        })
+        assert r.status_code == 400
+        entries = client.get(f"/api/stock/product/{pid}").json()
+        assert [(e["id"], e["amount"]) for e in entries] == [(lot["id"], 2)]
+
     def test_delete_stock_entry(self):
         pid, kpl, loc = self._make_product_with_location()
         entry = client.post("/api/stock/add", json={"product_id": pid, "amount": 1}).json()
@@ -679,26 +693,46 @@ class TestShoppingList:
         items_after = [i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid]
         assert items_after == []
 
-    def test_auto_sync_keeps_done_rows(self):
+    def _ticked_min_stock_row(self, name):
         kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
         loc_id = client.get("/api/locations").json()[0]["id"]
         pid = client.post(
             "/api/products",
-            json={"name": f"AutoDone_{id(self)}", "unit_id": kpl, "min_stock_amount": 1},
+            json={"name": name, "unit_id": kpl, "min_stock_amount": 1},
         ).json()["id"]
-
-        # Auto-added by sync, then user marks it done
+        # Auto-added by sync, then ticked off in the HA to-do
         client.post("/api/shopping-list/sync")
         item = next(i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid)
         client.put(f"/api/shopping-list/{item['id']}", json={"done": True})
+        return pid, loc_id
 
-        # Restock — sync must NOT delete a done row (preserves shopping trip history)
+    def _rows(self, pid):
+        return [i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid]
+
+    def test_auto_sync_keeps_ticked_row_until_restocked(self):
+        pid, _ = self._ticked_min_stock_row(f"AutoTicked_{id(self)}")
+        # Ticked mid-trip, not yet scanned in: no second open row appears
+        client.post("/api/shopping-list/sync")
+        kept = self._rows(pid)
+        assert len(kept) == 1 and kept[0]["done"] is True
+
+    def test_auto_sync_removes_ticked_row_on_restock(self):
+        pid, loc_id = self._ticked_min_stock_row(f"AutoDone_{id(self)}")
         client.post(
             "/api/stock/add",
             json={"product_id": pid, "amount": 3, "location_id": loc_id},
         )
-        kept = [i for i in client.get("/api/shopping-list").json() if i["product_id"] == pid]
-        assert len(kept) == 1 and kept[0]["done"] is True
+        assert self._rows(pid) == []
+
+    def test_ticked_row_never_cleared_does_not_block_next_shortage(self):
+        # WRE-863: nobody presses 'Clear completed'; when the product runs out
+        # again it must come back on the list.
+        pid, loc_id = self._ticked_min_stock_row(f"AutoAgain_{id(self)}")
+        client.post("/api/stock/add", json={"product_id": pid, "amount": 1, "location_id": loc_id})
+        client.post("/api/stock/consume", json={"product_id": pid, "amount": 1})
+        client.post("/api/shopping-list/sync")
+        rows = self._rows(pid)
+        assert [(r["done"], r["auto_added"], r["amount"]) for r in rows] == [(False, True, 1.0)]
 
 
 # ── Shopping Proposal (predictive) ─────────────────────────────────────────
@@ -1049,6 +1083,64 @@ class TestShoppingClearOnPurchase:
         assert rows[0]["id"] == item["id"]
         assert rows[0]["done"] is True
         assert rows[0]["amount"] == 2  # untouched
+
+
+# ── Auto rows of packaged goods ────────────────────────────────────────────
+
+class TestAutoRowWholePackages:
+    """sync_auto_shopping writes the deficit as the auto row's amount. A product
+    kept in packages or pieces has no half a package to buy: the deficit must be
+    rounded up to a whole number, otherwise Home Assistant shows 'Maito ×1,5'.
+    Measured goods (mass, volume) keep their fraction."""
+
+    def _units(self):
+        return {u["abbreviation"]: u["id"] for u in client.get("/api/units").json()}
+
+    def _mk(self, name, unit, min_stock_amount, have=None):
+        pid = client.post("/api/products", json={
+            "name": name, "unit_id": self._units()[unit],
+            "min_stock_amount": min_stock_amount,
+        }).json()["id"]
+        if have:
+            client.post("/api/stock/add",
+                        json={"product_id": pid, "amount": have})
+        return pid
+
+    def _auto_row(self, pid):
+        rows = [r for r in client.get("/api/shopping-list").json()
+                if r["product_id"] == pid and r["auto_added"]]
+        return rows[0] if rows else None
+
+    def test_package_product_deficit_rounds_up_to_a_whole_package(self):
+        pid = self._mk(f"Maito_{id(self)}", "pkt", min_stock_amount=2, have=0.5)
+        client.post("/api/shopping-list/sync")
+        row = self._auto_row(pid)
+        assert row is not None
+        assert row["amount"] == 2  # not 1,5
+
+    def test_piece_product_deficit_rounds_up_to_a_whole_piece(self):
+        pid = self._mk(f"Munat_{id(self)}", "kpl", min_stock_amount=3, have=1.5)
+        client.post("/api/shopping-list/sync")
+        row = self._auto_row(pid)
+        assert row is not None
+        assert row["amount"] == 2  # not 1,5
+
+    def test_measured_product_deficit_keeps_its_fraction(self):
+        pid = self._mk(f"Rasva_{id(self)}", "g", min_stock_amount=500, have=200)
+        client.post("/api/shopping-list/sync")
+        row = self._auto_row(pid)
+        assert row is not None
+        assert row["amount"] == 300.0
+
+    def test_stale_package_row_is_updated_to_the_rounded_amount(self):
+        """The update path uses the same rounded need: a row left over from an
+        older amount is rewritten to the whole-package deficit, not to 1,5."""
+        pid = self._mk(f"Jogurtti_{id(self)}", "pkt", min_stock_amount=2, have=0.5)
+        conn = get_connection()
+        conn.execute("UPDATE shopping_list SET amount = 1 WHERE product_id = ?", (pid,))
+        conn.commit()
+        client.post("/api/shopping-list/sync")
+        assert self._auto_row(pid)["amount"] == 2
 
 
 # ── Cook recipe ────────────────────────────────────────────────────────────

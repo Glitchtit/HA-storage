@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from contextlib import contextmanager
 
 from fastapi import APIRouter, HTTPException
 
@@ -46,6 +47,21 @@ _FIFO_ORDER_SQL = (
 def _get_db():
     from main import get_connection
     return get_connection()
+
+
+@contextmanager
+def _write_lock(conn: sqlite3.Connection):
+    """Hold the database's write lock from reading the lots to the commit, so
+    two requests on the same lots never both start from the same amounts and
+    overwrite each other's change. Whatever is not committed when the block
+    ends (an error, an early return) is rolled back."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    finally:
+        if conn.in_transaction:
+            conn.rollback()
 
 
 @router.get("/stock", response_model=list[StockSummary])
@@ -217,46 +233,59 @@ def add_stock(body: StockAdd):
 def consume_stock(body: StockConsume):
     """Consume from oldest stock entries (FIFO by best_before_date)."""
     conn = _get_db()
-    where, params = "product_id = ? AND amount > 0", [body.product_id]
-    if body.location_id is not None:
-        where += " AND location_id = ?"
-        params.append(body.location_id)
-    entries = conn.execute(
-        f"SELECT * FROM stock WHERE {where}" + _FIFO_ORDER_SQL, params
-    ).fetchall()
+    with _write_lock(conn):
+        where, params = "product_id = ? AND amount > 0", [body.product_id]
+        if body.location_id is not None:
+            where += " AND location_id = ?"
+            params.append(body.location_id)
+        entries = conn.execute(
+            f"SELECT * FROM stock WHERE {where}" + _FIFO_ORDER_SQL, params
+        ).fetchall()
 
-    remaining = body.amount
-    consumed = 0.0
-    taken = []  # each lot as it was before, so undo_consume can put it back
-    for entry in entries:
-        if remaining <= EPS:
-            break
-        take = min(remaining, entry["amount"])
-        taken.append({"row": dict(entry), "take": take})
-        new_amount = entry["amount"] - take
-        if new_amount <= EPS:
-            conn.execute("DELETE FROM stock WHERE id = ?", (entry["id"],))
-        else:
-            # The opened item is the one used first.
-            opened = min(max((entry["amount_opened"] or 0) - take, 0), new_amount)
-            conn.execute("UPDATE stock SET amount = ?, amount_opened = ? WHERE id = ?",
-                         (new_amount, opened, entry["id"]))
-        remaining -= take
-        consumed += take
+        remaining = body.amount
+        consumed = 0.0
+        taken = []  # each lot as it was before, so undo_consume can put it back
+        for entry in entries:
+            if remaining <= EPS:
+                break
+            take = min(remaining, entry["amount"])
+            taken.append({"row": dict(entry), "take": take})
+            new_amount = entry["amount"] - take
+            if new_amount <= EPS:
+                conn.execute("DELETE FROM stock WHERE id = ?", (entry["id"],))
+            else:
+                # The opened item is the one used first.
+                opened = min(max((entry["amount_opened"] or 0) - take, 0), new_amount)
+                conn.execute("UPDATE stock SET amount = ?, amount_opened = ? WHERE id = ?",
+                             (new_amount, opened, entry["id"]))
+            remaining -= take
+            consumed += take
 
-    conn.commit()
+        conn.commit()
     if consumed == 0:
         raise HTTPException(400, f"No stock available for product {body.product_id}")
 
     # Aggregate consume/spoil event (single row per request, matching request intent).
-    # For spoil events without a specific lot context, snapshot the product's current
-    # unit_price so monetary waste tracking has a value to multiply against.
+    # For spoil events without a specific lot context, value the waste at the lots' own
+    # prices (price_paid, or the product's unit_price when the lot has none) and record
+    # the take-weighted average across the taken lots.
     event_price = None
     if body.spoiled:
         prod_row = conn.execute(
             "SELECT unit_price FROM products WHERE id = ?", (body.product_id,)
         ).fetchone()
-        event_price = prod_row.get("unit_price") if prod_row else None
+        prod_price = prod_row.get("unit_price") if prod_row else None
+        weighted = 0.0
+        total = 0.0
+        for lot in taken:
+            price = lot["row"].get("price_paid") or prod_price
+            if price is None:
+                continue
+            take = lot["take"]
+            weighted += take * price
+            total += take
+        if total > 0:
+            event_price = weighted / total
     log_event(
         conn,
         product_id=body.product_id,
@@ -465,86 +494,90 @@ def correct_purchase(body: StockCorrectPurchase):
 def open_stock(body: StockOpen):
     """Mark units as opened (FIFO)."""
     conn = _get_db()
-    entries = conn.execute(
-        "SELECT * FROM stock WHERE product_id = ? AND (amount - amount_opened) > 0"
-        + _FIFO_ORDER_SQL,
-        (body.product_id,),
-    ).fetchall()
+    with _write_lock(conn):
+        entries = conn.execute(
+            "SELECT * FROM stock WHERE product_id = ? AND (amount - amount_opened) > 0"
+            + _FIFO_ORDER_SQL,
+            (body.product_id,),
+        ).fetchall()
 
-    remaining = body.amount
-    opened = 0.0
-    for entry in entries:
-        if remaining <= 0:
-            break
-        unopened = entry["amount"] - entry["amount_opened"]
-        take = min(remaining, unopened)
-        conn.execute(
-            "UPDATE stock SET amount_opened = amount_opened + ? WHERE id = ?",
-            (take, entry["id"]),
-        )
-        remaining -= take
-        opened += take
+        remaining = body.amount
+        opened = 0.0
+        for entry in entries:
+            if remaining <= 0:
+                break
+            unopened = entry["amount"] - entry["amount_opened"]
+            take = min(remaining, unopened)
+            conn.execute(
+                "UPDATE stock SET amount_opened = amount_opened + ? WHERE id = ?",
+                (take, entry["id"]),
+            )
+            remaining -= take
+            opened += take
 
-    if opened > 0:
-        log_event(
-            conn,
-            product_id=body.product_id,
-            event_type="open",
-            amount=opened,
-            note=body.note,
-        )
-    conn.commit()
+        if opened > 0:
+            log_event(
+                conn,
+                product_id=body.product_id,
+                event_type="open",
+                amount=opened,
+                note=body.note,
+            )
+        conn.commit()
     return {"opened": opened}
 
 
 @router.post("/stock/transfer", status_code=200)
 def transfer_stock(body: StockTransfer):
     """Move stock between locations."""
+    if body.from_location_id == body.to_location_id:
+        raise HTTPException(400, "From and to are the same location")
     conn = _get_db()
-    entries = conn.execute(
-        "SELECT * FROM stock WHERE product_id = ? AND location_id = ? AND amount > 0"
-        + _FIFO_ORDER_SQL,
-        (body.product_id, body.from_location_id),
-    ).fetchall()
+    with _write_lock(conn):
+        entries = conn.execute(
+            "SELECT * FROM stock WHERE product_id = ? AND location_id = ? AND amount > 0"
+            + _FIFO_ORDER_SQL,
+            (body.product_id, body.from_location_id),
+        ).fetchall()
 
-    remaining = body.amount
-    transferred = 0.0
-    for entry in entries:
-        if remaining <= EPS:
-            break
-        take = min(remaining, entry["amount"])
-        new_amount = entry["amount"] - take
-        opened = entry["amount_opened"] or 0
-        moved_opened = min(opened, take)
-        if new_amount <= EPS:
-            conn.execute("DELETE FROM stock WHERE id = ?", (entry["id"],))
-        else:
-            conn.execute("UPDATE stock SET amount = ?, amount_opened = ? WHERE id = ?",
-                         (new_amount, min(opened - moved_opened, new_amount), entry["id"]))
+        remaining = body.amount
+        transferred = 0.0
+        for entry in entries:
+            if remaining <= EPS:
+                break
+            take = min(remaining, entry["amount"])
+            new_amount = entry["amount"] - take
+            opened = entry["amount_opened"] or 0
+            moved_opened = min(opened, take)
+            if new_amount <= EPS:
+                conn.execute("DELETE FROM stock WHERE id = ?", (entry["id"],))
+            else:
+                conn.execute("UPDATE stock SET amount = ?, amount_opened = ? WHERE id = ?",
+                             (new_amount, min(opened - moved_opened, new_amount), entry["id"]))
 
-        # Create new entry at destination — carry the audit snapshot and the opened share along.
-        conn.execute(
-            """INSERT INTO stock (product_id, location_id, amount, amount_opened, unit_id,
-               best_before_date, best_before_days, purchased_date, price_paid)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (body.product_id, body.to_location_id, take, moved_opened, entry["unit_id"],
-             entry["best_before_date"], entry["best_before_days"], entry["purchased_date"],
-             entry.get("price_paid")),
-        )
-        remaining -= take
-        transferred += take
+            # Create new entry at destination — carry the audit snapshot and the opened share along.
+            conn.execute(
+                """INSERT INTO stock (product_id, location_id, amount, amount_opened, unit_id,
+                   best_before_date, best_before_days, purchased_date, price_paid)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (body.product_id, body.to_location_id, take, moved_opened, entry["unit_id"],
+                 entry["best_before_date"], entry["best_before_days"], entry["purchased_date"],
+                 entry.get("price_paid")),
+            )
+            remaining -= take
+            transferred += take
 
-    if transferred > 0:
-        log_event(
-            conn,
-            product_id=body.product_id,
-            event_type="transfer",
-            amount=transferred,
-            location_id=body.to_location_id,
-            from_location_id=body.from_location_id,
-            note=body.note,
-        )
-    conn.commit()
+        if transferred > 0:
+            log_event(
+                conn,
+                product_id=body.product_id,
+                event_type="transfer",
+                amount=transferred,
+                location_id=body.to_location_id,
+                from_location_id=body.from_location_id,
+                note=body.note,
+            )
+        conn.commit()
     return {"transferred": transferred}
 
 
@@ -624,42 +657,43 @@ def spoil_lot(lot_id: int, body: StockSpoilLot):
     """Spoil a specific stock lot (not FIFO). If amount is null, spoil the whole lot.
     Larger-than-lot amounts are clamped to the lot's remaining amount."""
     conn = _get_db()
-    entry = conn.execute("SELECT * FROM stock WHERE id = ?", (lot_id,)).fetchone()
-    if not entry:
-        raise HTTPException(404, f"Stock entry {lot_id} not found")
+    with _write_lock(conn):
+        entry = conn.execute("SELECT * FROM stock WHERE id = ?", (lot_id,)).fetchone()
+        if not entry:
+            raise HTTPException(404, f"Stock entry {lot_id} not found")
 
-    requested = entry["amount"] if body.amount is None else float(body.amount)
-    spoiled = min(requested, entry["amount"])
-    if spoiled <= 0:
-        return {"spoiled": 0}
+        requested = entry["amount"] if body.amount is None else float(body.amount)
+        spoiled = min(requested, entry["amount"])
+        if spoiled <= 0:
+            return {"spoiled": 0}
 
-    new_amount = entry["amount"] - spoiled
-    if new_amount <= 0:
-        conn.execute("DELETE FROM stock WHERE id = ?", (lot_id,))
-    else:
-        conn.execute("UPDATE stock SET amount = ? WHERE id = ?", (new_amount, lot_id))
+        new_amount = entry["amount"] - spoiled
+        if new_amount <= 0:
+            conn.execute("DELETE FROM stock WHERE id = ?", (lot_id,))
+        else:
+            conn.execute("UPDATE stock SET amount = ? WHERE id = ?", (new_amount, lot_id))
 
-    note = body.note
-    if entry["best_before_date"]:
-        suffix = f"lot bb={entry['best_before_date']}"
-        note = f"{note} ({suffix})" if note else suffix
+        note = body.note
+        if entry["best_before_date"]:
+            suffix = f"lot bb={entry['best_before_date']}"
+            note = f"{note} ({suffix})" if note else suffix
 
-    prod_row = conn.execute(
-        "SELECT unit_price FROM products WHERE id = ?", (entry["product_id"],)
-    ).fetchone()
-    snap_price = entry.get("price_paid") or (prod_row.get("unit_price") if prod_row else None)
-    log_event(
-        conn,
-        product_id=entry["product_id"],
-        event_type="spoil",
-        amount=spoiled,
-        unit_id=entry["unit_id"],
-        location_id=entry["location_id"],
-        stock_id=lot_id,
-        note=note,
-        unit_price=snap_price,
-    )
-    conn.commit()
+        prod_row = conn.execute(
+            "SELECT unit_price FROM products WHERE id = ?", (entry["product_id"],)
+        ).fetchone()
+        snap_price = entry.get("price_paid") or (prod_row.get("unit_price") if prod_row else None)
+        log_event(
+            conn,
+            product_id=entry["product_id"],
+            event_type="spoil",
+            amount=spoiled,
+            unit_id=entry["unit_id"],
+            location_id=entry["location_id"],
+            stock_id=lot_id,
+            note=note,
+            unit_price=snap_price,
+        )
+        conn.commit()
     try:
         sync_auto_shopping(conn)
     except Exception as exc:  # noqa: BLE001 — the spoil is saved; a list side effect never fails it

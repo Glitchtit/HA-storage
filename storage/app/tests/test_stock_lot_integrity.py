@@ -13,6 +13,7 @@ os.makedirs(os.path.join(os.environ["DATA_DIR"], "images", "products"), exist_ok
 os.makedirs(os.path.join(os.environ["DATA_DIR"], "images", "recipes"), exist_ok=True)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pytest
 from fastapi.testclient import TestClient
 from main import app
 
@@ -75,3 +76,25 @@ def test_transfer_moves_the_opened_share_along():
           from_location_id=src, to_location_id=dst)
     assert _lots(pid, src) == [(1.0, 1.0)]
     assert _lots(pid, dst) == [(1.0, 1.0)]
+
+
+def test_spoiled_consume_uses_lot_price():
+    pid = _product("lot-integrity spoil price")
+    _post("/api/stock/add", product_id=pid, amount=2, price_paid=1.5)
+    _post("/api/stock/consume", product_id=pid, amount=1, spoiled=True)
+    events = [e for e in client.get(f"/api/history/product/{pid}").json()
+              if e["event_type"] == "spoil"]
+    assert len(events) == 1
+    assert events[0]["unit_price"] == pytest.approx(1.5)
+
+
+def test_spoiled_consume_weights_price_by_lot():
+    pid = _product("lot-integrity spoil weighted")
+    _post("/api/stock/add", product_id=pid, amount=1, price_paid=1.0)
+    _post("/api/stock/add", product_id=pid, amount=1, price_paid=3.0)
+    _post("/api/stock/consume", product_id=pid, amount=2, spoiled=True)
+    events = [e for e in client.get(f"/api/history/product/{pid}").json()
+              if e["event_type"] == "spoil"]
+    assert len(events) == 1
+    # (1 * 1.0 + 1 * 3.0) / (1 + 1) = 2.0
+    assert events[0]["unit_price"] == pytest.approx(2.0)
