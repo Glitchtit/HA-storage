@@ -1,3 +1,9 @@
+## 0.31.12
+
+- Shopping list: changing the amount or unit of a minimum-stock row keeps your value; the row becomes yours and sync no longer resets it to the deficit (e.g. 500 g stepped to packs came back as 500 packs)
+- Deleting a product group that products still use is refused with a message naming how many use it, instead of silently clearing their group
+- Integration 0.6.28: `find_stock` rows give the unit and an amount rounded to 3 decimals, and lots in different units are listed separately
+
 ## 0.31.11
 
 - Shopping list: amounts show rounded as "2,1 kg" instead of "2.0999999999999996 Kilogram"
