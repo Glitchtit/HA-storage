@@ -470,6 +470,20 @@ class TestStock:
         assert r.status_code == 200
         assert r.json()["transferred"] == 3
 
+    def test_transfer_to_same_location_is_refused(self):
+        pid, kpl, loc = self._make_product_with_location()
+        from_loc = client.get("/api/locations").json()[0]["id"]
+        lot = client.post("/api/stock/add", json={
+            "product_id": pid, "amount": 2, "location_id": from_loc
+        }).json()
+        r = client.post("/api/stock/transfer", json={
+            "product_id": pid, "amount": 2,
+            "from_location_id": from_loc, "to_location_id": from_loc
+        })
+        assert r.status_code == 400
+        entries = client.get(f"/api/stock/product/{pid}").json()
+        assert [(e["id"], e["amount"]) for e in entries] == [(lot["id"], 2)]
+
     def test_delete_stock_entry(self):
         pid, kpl, loc = self._make_product_with_location()
         entry = client.post("/api/stock/add", json={"product_id": pid, "amount": 1}).json()

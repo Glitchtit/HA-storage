@@ -500,6 +500,8 @@ def open_stock(body: StockOpen):
 @router.post("/stock/transfer", status_code=200)
 def transfer_stock(body: StockTransfer):
     """Move stock between locations."""
+    if body.from_location_id == body.to_location_id:
+        raise HTTPException(400, "From and to are the same location")
     conn = _get_db()
     entries = conn.execute(
         "SELECT * FROM stock WHERE product_id = ? AND location_id = ? AND amount > 0"
