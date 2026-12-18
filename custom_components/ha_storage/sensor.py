@@ -109,7 +109,11 @@ class StorageBarcodeQueueSensor(_Base):
 
     @property
     def native_value(self):
-        return len(self.coordinator.data.get("barcodes", []))
+        return sum(
+            1
+            for b in self.coordinator.data.get("barcodes", [])
+            if b.get("status") == "pending"
+        )
 
 
 class StorageOptimizeStatusSensor(_Base):
