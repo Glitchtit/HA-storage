@@ -139,6 +139,12 @@ def sync_auto_shopping(conn) -> dict:
         have = min_amt if (h.unknown_lots and h.amount < min_amt) else h.amount
         if have < min_amt:
             need = max(1.0, min_amt - have)
+            side = row_unit(cat, pid, r["unit_id"])
+            if side is not None and side[1] in (PACKAGE, COUNT):
+                # A product kept in packages or pieces has no half a package to
+                # buy: round the deficit up so the row reads 'Maito ×2', not
+                # 'Maito ×1,5'. Mass and volume keep their fraction.
+                need = float(math.ceil(need - 1e-9))
             auto_row = conn.execute(
                 "SELECT id, amount FROM shopping_list"
                 " WHERE product_id = ? AND auto_added = 1 AND done = 0 LIMIT 1",

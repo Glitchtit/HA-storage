@@ -17,7 +17,7 @@ os.makedirs(os.path.join(os.environ["DATA_DIR"], "images", "recipes"), exist_ok=
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient
-from main import app
+from main import app, get_connection
 
 client = TestClient(app)
 
@@ -1049,6 +1049,64 @@ class TestShoppingClearOnPurchase:
         assert rows[0]["id"] == item["id"]
         assert rows[0]["done"] is True
         assert rows[0]["amount"] == 2  # untouched
+
+
+# ── Auto rows of packaged goods ────────────────────────────────────────────
+
+class TestAutoRowWholePackages:
+    """sync_auto_shopping writes the deficit as the auto row's amount. A product
+    kept in packages or pieces has no half a package to buy: the deficit must be
+    rounded up to a whole number, otherwise Home Assistant shows 'Maito ×1,5'.
+    Measured goods (mass, volume) keep their fraction."""
+
+    def _units(self):
+        return {u["abbreviation"]: u["id"] for u in client.get("/api/units").json()}
+
+    def _mk(self, name, unit, min_stock_amount, have=None):
+        pid = client.post("/api/products", json={
+            "name": name, "unit_id": self._units()[unit],
+            "min_stock_amount": min_stock_amount,
+        }).json()["id"]
+        if have:
+            client.post("/api/stock/add",
+                        json={"product_id": pid, "amount": have})
+        return pid
+
+    def _auto_row(self, pid):
+        rows = [r for r in client.get("/api/shopping-list").json()
+                if r["product_id"] == pid and r["auto_added"]]
+        return rows[0] if rows else None
+
+    def test_package_product_deficit_rounds_up_to_a_whole_package(self):
+        pid = self._mk(f"Maito_{id(self)}", "pkt", min_stock_amount=2, have=0.5)
+        client.post("/api/shopping-list/sync")
+        row = self._auto_row(pid)
+        assert row is not None
+        assert row["amount"] == 2  # not 1,5
+
+    def test_piece_product_deficit_rounds_up_to_a_whole_piece(self):
+        pid = self._mk(f"Munat_{id(self)}", "kpl", min_stock_amount=3, have=1.5)
+        client.post("/api/shopping-list/sync")
+        row = self._auto_row(pid)
+        assert row is not None
+        assert row["amount"] == 2  # not 1,5
+
+    def test_measured_product_deficit_keeps_its_fraction(self):
+        pid = self._mk(f"Rasva_{id(self)}", "g", min_stock_amount=500, have=200)
+        client.post("/api/shopping-list/sync")
+        row = self._auto_row(pid)
+        assert row is not None
+        assert row["amount"] == 300.0
+
+    def test_stale_package_row_is_updated_to_the_rounded_amount(self):
+        """The update path uses the same rounded need: a row left over from an
+        older amount is rewritten to the whole-package deficit, not to 1,5."""
+        pid = self._mk(f"Jogurtti_{id(self)}", "pkt", min_stock_amount=2, have=0.5)
+        conn = get_connection()
+        conn.execute("UPDATE shopping_list SET amount = 1 WHERE product_id = ?", (pid,))
+        conn.commit()
+        client.post("/api/shopping-list/sync")
+        assert self._auto_row(pid)["amount"] == 2
 
 
 # ── Cook recipe ────────────────────────────────────────────────────────────
