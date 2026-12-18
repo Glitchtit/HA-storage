@@ -281,6 +281,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         return find_stock(
             await _get(coords[0], "/api/stock/entries"),
             await _get(coords[0], "/api/locations"),
+            await _get(coords[0], "/api/units"),
             call.data.get("name"),
             call.data.get("location"),
             None if days is None else (dt_util.now().date() + timedelta(days=days)).isoformat(),

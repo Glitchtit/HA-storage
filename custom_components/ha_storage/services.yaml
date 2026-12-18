@@ -88,7 +88,9 @@ find_stock:
     bags of fries are left?". Filter by product name, by location, or both;
     with neither it returns everything. Product names are Finnish. Each row has
     the product_id that consume_stock needs and, when known, its earliest
-    best_before date. For "what expires soon?" pass expiring_within_days.
+    best_before date. For "what expires soon?" pass expiring_within_days. Each
+    row's amount is in its unit (g, kpl, ...); consume_stock takes the amount
+    in that same unit.
   fields:
     name:
       name: Name

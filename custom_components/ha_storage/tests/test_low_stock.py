@@ -12,11 +12,15 @@ environment).
 from __future__ import annotations
 
 import asyncio
+import sys
+from pathlib import Path
 
 import httpx
 import pytest
 
 pytest.importorskip("homeassistant")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_coordinator_errors import _build  # noqa: E402
 

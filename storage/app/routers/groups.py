@@ -51,7 +51,18 @@ def update_group(group_id: int, body: ProductGroupCreate):
 @router.delete("/product-groups/{group_id}", status_code=204)
 def delete_group(group_id: int):
     conn = _get_db()
-    if not conn.execute("SELECT id FROM product_groups WHERE id = ?", (group_id,)).fetchone():
+    row = conn.execute(
+        "SELECT id, name FROM product_groups WHERE id = ?", (group_id,)
+    ).fetchone()
+    if not row:
         raise HTTPException(404, f"Product group {group_id} not found")
+    product_count = conn.execute(
+        "SELECT COUNT(*) AS c FROM products WHERE product_group_id = ?", (group_id,)
+    ).fetchone()["c"]
+    if product_count:
+        raise HTTPException(
+            409,
+            f"{product_count} products use the group {row['name']}; move them to another group first",
+        )
     conn.execute("DELETE FROM product_groups WHERE id = ?", (group_id,))
     conn.commit()

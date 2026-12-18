@@ -668,6 +668,13 @@ def update_shopping_item(item_id: int, body: ShoppingItemUpdate):
         "SELECT 1 FROM units WHERE id = ?", (updates["unit_id"],)
     ).fetchone():
         raise HTTPException(400, f"Unit {updates['unit_id']} not found")
+    # A new quantity on a minimum-stock row makes it the user's: otherwise
+    # sync_auto_shopping resets the amount to the deficit (in the old unit).
+    if existing["auto_added"] and (
+        ("amount" in updates and abs(float(updates["amount"]) - float(existing["amount"])) > _AMOUNT_EPSILON)
+        or ("unit_id" in updates and updates["unit_id"] != existing["unit_id"])
+    ):
+        updates["auto_added"] = 0
     # Pinning is a product-level preference, not a row attribute: route it to
     # products.pin_brand so it persists across re-adds and applies to every
     # row of the product. The stored shopping_list.pinned is left untouched.

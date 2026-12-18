@@ -204,6 +204,45 @@ async def test_a_vague_name_adds_nothing_and_lists_the_products(add_stock):
 
 
 @pytest.fixture
+def find_stock(monkeypatch):
+    """The find_stock handler with Storage's answers faked; yields the handler."""
+    answers = {
+        "/api/stock/entries": [
+            {"product_id": 7, "product_name": "Jauheliha", "location_id": 1, "unit_id": 2, "amount": 400.0}
+        ],
+        "/api/locations": [{"id": 1, "name": "Fridge", "description": "Jääkaappi"}],
+        "/api/units": [{"id": 2, "name": "Gram", "abbreviation": "g"}],
+    }
+
+    async def fake_get(coord, path):
+        return answers[path]
+
+    async def _refresh():
+        return None
+
+    monkeypatch.setattr(services_mod, "_get", fake_get)
+    monkeypatch.setattr(
+        services_mod, "_coordinators", lambda hass: [SimpleNamespace(async_request_refresh=_refresh)]
+    )
+    hass = SimpleNamespace(services=_Services(), data={})
+    services_mod.async_register_services(hass)
+    return hass.services.handlers[services_mod.SERVICE_FIND_STOCK]
+
+
+async def test_a_find_stock_row_carries_its_unit(find_stock):
+    result = await find_stock(SimpleNamespace(data={}))
+    assert result["stock"] == [
+        {
+            "product_id": 7,
+            "name": "Jauheliha",
+            "location": "Fridge",
+            "unit": "g",
+            "amount": 400.0,
+        }
+    ]
+
+
+@pytest.fixture
 def undo_add(monkeypatch):
     """undo_add_stock against an add-on that answers `status` for lot 5 (2 of Valio maito)."""
     state = {"status": 200, "restored_rows": [{"id": 4, "product_id": 7, "amount": 2}], "posts": []}
