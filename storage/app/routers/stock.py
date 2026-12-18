@@ -249,14 +249,26 @@ def consume_stock(body: StockConsume):
         raise HTTPException(400, f"No stock available for product {body.product_id}")
 
     # Aggregate consume/spoil event (single row per request, matching request intent).
-    # For spoil events without a specific lot context, snapshot the product's current
-    # unit_price so monetary waste tracking has a value to multiply against.
+    # For spoil events without a specific lot context, value the waste at the lots' own
+    # prices (price_paid, or the product's unit_price when the lot has none) and record
+    # the take-weighted average across the taken lots.
     event_price = None
     if body.spoiled:
         prod_row = conn.execute(
             "SELECT unit_price FROM products WHERE id = ?", (body.product_id,)
         ).fetchone()
-        event_price = prod_row.get("unit_price") if prod_row else None
+        prod_price = prod_row.get("unit_price") if prod_row else None
+        weighted = 0.0
+        total = 0.0
+        for lot in taken:
+            price = lot["row"].get("price_paid") or prod_price
+            if price is None:
+                continue
+            take = lot["take"]
+            weighted += take * price
+            total += take
+        if total > 0:
+            event_price = weighted / total
     log_event(
         conn,
         product_id=body.product_id,
