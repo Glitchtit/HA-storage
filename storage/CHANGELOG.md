@@ -1,3 +1,7 @@
+## 0.31.14
+
+- Shopping list: an item added from Home Assistant no longer merges into a row kept in grams, kilograms or litres (500 g flour stays 500 g, with a separate row for the Home Assistant add)
+
 ## 0.31.13
 
 - Two phones using the same item at once no longer lose one of the changes: consume, open, move and spoil each finish before the next one reads the stock
