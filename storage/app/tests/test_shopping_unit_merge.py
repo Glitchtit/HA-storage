@@ -58,6 +58,28 @@ def test_ha_then_web_add_merges():
     assert rows[0]["amount"] == 2
 
 
+def test_ha_add_does_not_merge_into_gram_row():
+    pid = _product("g")
+    a = client.post("/api/shopping-list", json={"product_id": pid, "amount": 500, "unit_id": _u("g")})
+    assert a.status_code == 201, a.text
+    b = client.post("/api/shopping-list", json={"product_id": pid, "amount": 1})  # HA: no unit_id
+    assert b.status_code == 201, b.text
+    rows = _rows(pid)
+    assert len(rows) == 2, rows
+    assert sorted(r["amount"] for r in rows) == [1, 500]
+
+
+def test_gram_add_does_not_merge_into_ha_row():
+    pid = _product("g")
+    a = client.post("/api/shopping-list", json={"product_id": pid, "amount": 1})  # HA: no unit_id
+    assert a.status_code == 201, a.text
+    b = client.post("/api/shopping-list", json={"product_id": pid, "amount": 500, "unit_id": _u("g")})
+    assert b.status_code == 201, b.text
+    rows = _rows(pid)
+    assert len(rows) == 2, rows
+    assert sorted(r["amount"] for r in rows) == [1, 500]
+
+
 def test_different_unit_stays_a_second_row():
     pid = _product("kpl")
     a = client.post("/api/shopping-list", json={"product_id": pid, "amount": 1, "unit_id": _u("kpl")})

@@ -616,8 +616,9 @@ def add_shopping_item(body: ShoppingItemCreate, response: Response):
     # A plain manual add (no note, no recipe attribution) merges into an
     # existing plain manual row for the same product+unit instead of creating
     # a duplicate — re-scanning or re-picking a product means "+N", not a new
-    # row. A NULL unit and the product's own unit count as the same unit (the
-    # web UI sends the product's unit, HA sends none); a different explicit
+    # row. A NULL unit and the product's own unit count as the same unit only
+    # for piece/package products (the web UI sends the product's unit, HA sends
+    # none); for any other unit a NULL is its own row and a different explicit
     # unit still matches exactly. Excluded on purpose: noted rows (free-text
     # Muistilappu entries share one sentinel product and differ only by note),
     # recipe-attributed rows, bundle-attributed rows, done rows (active
@@ -626,7 +627,10 @@ def add_shopping_item(body: ShoppingItemCreate, response: Response):
     # excluded so a plain re-add never double-counts or un-badges them.
     # Returns 200 on merge vs 201 on create.
     if not body.auto_added and not body.note and body.recipe_id is None:
-        same_unit = body.unit_id is None or body.unit_id == product["unit_id"]
+        cat = Catalog(conn)
+        side = row_unit(cat, body.product_id, product["unit_id"]) if product["unit_id"] is not None else None
+        interchangeable = side is not None and side[1] in (PACKAGE, COUNT)
+        same_unit = interchangeable and (body.unit_id is None or body.unit_id == product["unit_id"])
         if same_unit:
             unit_cond, unit_param = "(unit_id IS NULL OR unit_id = ?)", product["unit_id"]
         else:
