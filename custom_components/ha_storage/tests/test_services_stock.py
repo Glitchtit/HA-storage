@@ -134,6 +134,20 @@ def test_an_amount_of_zero_or_less_is_refused_with_a_reason(amount):
         services_mod._CONSUME_STOCK_SCHEMA({"product_id": 728, "amount": amount})
 
 
+@pytest.mark.parametrize("amount", [0, -2])
+def test_an_add_amount_of_zero_or_less_is_refused(amount):
+    """The add schemas refuse it too, not just the consume one (WRE-982)."""
+    with pytest.raises(services_mod.vol.Invalid):
+        services_mod._ADD_TO_SHOPPING_SCHEMA({"product_id": 1, "amount": amount})
+    with pytest.raises(services_mod.vol.Invalid):
+        services_mod._ADD_BY_NAME_SCHEMA({"name": "milk", "amount": amount})
+
+
+def test_an_add_amount_defaults_to_one():
+    assert services_mod._ADD_TO_SHOPPING_SCHEMA({"product_id": 1})["amount"] == 1.0
+    assert services_mod._ADD_BY_NAME_SCHEMA({"name": "milk"})["amount"] == 1.0
+
+
 async def test_undo_puts_back_the_latest_consume(consume):
     result = await consume.undo(SimpleNamespace(data={"product_id": 728}))
     assert result == {"product": "Pepsi Max", "restored": 3}

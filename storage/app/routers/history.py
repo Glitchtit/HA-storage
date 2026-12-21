@@ -81,14 +81,21 @@ def list_history(
         where.append("h.event_type = ?")
         params.append(event_type)
     if since:
-        where.append("h.created_at >= ?")
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
+            # A plain date is a local day; created_at is UTC, so convert it
+            # (SQLite's 'utc' uses the process TZ, which Supervisor sets).
+            where.append("h.created_at >= datetime(?, 'utc')")
+        else:
+            where.append("h.created_at >= ?")
         params.append(since)
     if until:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until):
             # A plain date means "through the end of that day": created_at is
             # stored as 'YYYY-MM-DD HH:MM:SS', so comparing it against the bare
-            # date would drop the whole day.
-            where.append("h.created_at < date(?, '+1 day')")
+            # date would drop the whole day. The local day is converted to UTC
+            # because created_at is UTC (SQLite's 'utc' uses the process TZ,
+            # which Supervisor sets).
+            where.append("h.created_at < datetime(?, '+1 day', 'utc')")
             params.append(until)
         else:
             where.append("h.created_at < ?")

@@ -286,12 +286,22 @@ def consume_stock(body: StockConsume):
             total += take
         if total > 0:
             event_price = weighted / total
+    # The event's location/unit is only meaningful when every taken lot agrees on it;
+    # a consume that spans lots from several places is recorded as "no location".
+    event_location_id = taken[0]["row"].get("location_id")
+    if any(lot["row"].get("location_id") != event_location_id for lot in taken):
+        event_location_id = None
+    event_unit_id = taken[0]["row"].get("unit_id")
+    if any(lot["row"].get("unit_id") != event_unit_id for lot in taken):
+        event_unit_id = None
     log_event(
         conn,
         product_id=body.product_id,
         event_type="spoil" if body.spoiled else "consume",
         amount=consumed,
         note=body.note,
+        unit_id=event_unit_id,
+        location_id=event_location_id,
         unit_price=event_price,
         undo=json.dumps(taken),
     )

@@ -11,6 +11,7 @@ import {
 } from '../api';
 import { formatDateTime } from '../datetime';
 import { fmtQty } from '../quantity.js';
+import { expiringSoon } from '../expiring.js';
 
 function StatCard({ icon, label, value, accent = 'blue' }) {
   const colors = {
@@ -30,14 +31,6 @@ function StatCard({ icon, label, value, accent = 'blue' }) {
       </div>
     </div>
   );
-}
-
-function daysUntil(dateStr) {
-  if (!dateStr || dateStr === '2999-12-31') return Infinity;
-  const target = new Date(dateStr + 'T00:00:00');
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return Math.ceil((target - now) / 86_400_000);
 }
 
 function daysSince(iso) {
@@ -135,9 +128,7 @@ export default function Dashboard() {
       // today+7. Backend filter already includes already-expired lots since they
       // are more urgent than upcoming ones.
       const expiringEntries = Array.isArray(expiringRes.data) ? expiringRes.data : [];
-      const soon = expiringEntries
-        .map((e) => ({ ...e, _bbd: e.best_before_date, _days: daysUntil(e.best_before_date) }))
-        .sort((a, b) => a._days - b._days);
+      const soon = expiringSoon(expiringEntries);
       setExpiring(soon);
 
       setPendingBarcodes(Array.isArray(barcodes) ? barcodes.length : 0);

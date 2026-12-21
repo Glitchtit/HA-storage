@@ -11,6 +11,7 @@ import {
   getStatsStockValue,
   getStatsPurchaseCosts,
 } from '../api';
+import { daysUntil } from '../days.js';
 import BarList from './charts/BarList';
 import Sparkline from './charts/Sparkline';
 import Timeline from './charts/Timeline';
@@ -381,11 +382,7 @@ export default function Insights() {
           ) : (
             <ul className="space-y-2 max-h-72 overflow-auto">
               {expiringSoon.slice(0, 15).map((lot) => {
-                const dl = lot.best_before_date
-                  ? Math.ceil(
-                      (new Date(lot.best_before_date + 'T00:00:00') - Date.now()) / 86_400_000,
-                    )
-                  : null;
+                const dl = lot.best_before_date ? daysUntil(lot.best_before_date) : null;
                 const tone = dl == null ? 'text-gray-400' : dl < 0 ? 'text-red-400' : dl <= 2 ? 'text-brand-orange' : 'text-yellow-300';
                 return (
                   <li

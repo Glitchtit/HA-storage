@@ -1827,6 +1827,29 @@ class TestHistory:
         assert spoils[0]["note"] == "moldy"
         assert len(consumes) == 0
 
+    def test_spoil_event_records_location_and_unit(self):
+        pid, unit, loc, _locs = self._make()
+        client.post("/api/stock/add", json={"product_id": pid, "amount": 5, "location_id": loc})
+        client.post("/api/stock/consume", json={
+            "product_id": pid, "amount": 1, "spoiled": True,
+        })
+        spoils = client.get(f"/api/history?product_id={pid}&event_type=spoil").json()
+        assert len(spoils) == 1
+        assert spoils[0]["location_id"] == loc
+        assert spoils[0]["unit_id"] == unit
+
+    def test_spoil_event_across_locations_has_no_location(self):
+        pid, _unit, loc, locs = self._make()
+        other_loc = locs[1]["id"]
+        client.post("/api/stock/add", json={"product_id": pid, "amount": 1, "location_id": loc})
+        client.post("/api/stock/add", json={"product_id": pid, "amount": 1, "location_id": other_loc})
+        client.post("/api/stock/consume", json={
+            "product_id": pid, "amount": 2, "spoiled": True,
+        })
+        spoils = client.get(f"/api/history?product_id={pid}&event_type=spoil").json()
+        assert len(spoils) == 1
+        assert spoils[0]["location_id"] is None
+
     def test_open_event_created(self):
         pid, *_ = self._make()
         client.post("/api/stock/add", json={"product_id": pid, "amount": 2})

@@ -222,7 +222,7 @@ class Barcode(BaseModel):
 
 class StockAdd(BaseModel):
     product_id: int
-    amount: float = 1
+    amount: float = Field(1, gt=0)
     unit_id: int | None = None
     location_id: int | None = None
     best_before_date: str | None = None
@@ -598,7 +598,7 @@ class CookRecipeResponse(BaseModel):
 
 class ShoppingItemCreate(BaseModel):
     product_id: int
-    amount: float = 1
+    amount: float = Field(1, gt=0)
     unit_id: int | None = None
     note: str = ""
     recipe_id: int | None = None

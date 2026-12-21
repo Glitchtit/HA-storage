@@ -1,3 +1,13 @@
+## 0.31.15
+
+- Cooking a recipe updates the minimum-stock rows on the shopping list right away, not up to 5 minutes later
+- Food marked as spoiled from Home Assistant or the Stock app is filed under its location in Insights, not under "Unknown"
+- Adding stock or a shopping item with an amount of 0 or less is refused, instead of lowering the total for good
+- History: the From and To dates are your local days, not UTC days
+- Dashboard and Insights count days left the same way as the Stock tab, also around the October clock change
+- Deleting a product warns that its purchase and waste history goes too, and suggests unticking Active instead
+- Integration 0.6.30: adding to the shopping list with an amount of 0 or less is refused
+
 ## 0.31.14
 
 - Shopping list: an item added from Home Assistant no longer merges into a row kept in grams, kilograms or litres (500 g flour stays 500 g, with a separate row for the Home Assistant add)
