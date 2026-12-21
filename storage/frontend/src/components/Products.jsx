@@ -26,6 +26,7 @@ import {
   deleteAlias,
 } from '../api';
 import { mergeConfirmMessage } from '../mergeConfirm';
+import { deleteConfirmMessage } from '../deleteConfirm';
 import { formatDateTime } from '../datetime';
 import { fmtQty } from '../quantity.js';
 import { visibleProducts } from '../visibleProducts.js';
@@ -1651,7 +1652,7 @@ export default function Products() {
       {/* Confirm delete */}
       {confirmDelete && (
         <Confirm
-          message={`Are you sure you want to delete "${confirmDelete.name}"? This will also remove stock entries and barcodes.`}
+          message={deleteConfirmMessage(confirmDelete.name)}
           onYes={handleDelete}
           onNo={() => setConfirmDelete(null)}
         />
