@@ -38,7 +38,9 @@ SERVICE_GET_WEEKLY_DIGEST = "get_weekly_digest"
 _ADD_TO_SHOPPING_SCHEMA = vol.Schema(
     {
         vol.Required("product_id"): vol.Coerce(int),
-        vol.Optional("amount", default=1): vol.Coerce(float),
+        vol.Optional("amount", default=1): vol.All(
+            vol.Coerce(float), vol.Range(min=0, min_included=False)
+        ),
         vol.Optional("unit_id"): vol.Any(None, vol.Coerce(int)),
         vol.Optional("note", default=""): cv.string,
     }
@@ -47,7 +49,9 @@ _ADD_TO_SHOPPING_SCHEMA = vol.Schema(
 _ADD_BY_NAME_SCHEMA = vol.Schema(
     {
         vol.Required("name"): cv.string,
-        vol.Optional("amount", default=1): vol.Coerce(float),
+        vol.Optional("amount", default=1): vol.All(
+            vol.Coerce(float), vol.Range(min=0, min_included=False)
+        ),
         vol.Optional("note", default=""): cv.string,
     }
 )
