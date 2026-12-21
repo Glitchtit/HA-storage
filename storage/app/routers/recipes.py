@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Query
 
 import sku_finder
@@ -9,6 +11,7 @@ from availability import EPS, fallback_root, need_status
 from cook_recipe import cook_recipe
 from facts import Catalog
 from recipe_rows import add_recipe_need, needs_in_unit, recipe_already_listed
+from routers.shopping import sync_auto_shopping
 from models import (
     CookRecipeRequest,
     CookRecipeResponse,
@@ -27,6 +30,8 @@ from models import (
 )
 
 router = APIRouter(tags=["recipes"])
+
+log = logging.getLogger(__name__)
 
 # loose: any kind of the bound concept; strict: exactly the bound node;
 # prefer: the bound variant first, its parent's other kinds as substitutes.
@@ -281,9 +286,15 @@ def cook(recipe_id: int, body: CookRecipeRequest | None = None):
     """
     conn = _get_db()
     try:
-        return cook_recipe(conn, recipe_id, servings=body.servings if body else None)
+        result = cook_recipe(conn, recipe_id, servings=body.servings if body else None)
     except ValueError as exc:
         raise HTTPException(404 if "not found" in str(exc) else 400, str(exc)) from exc
+    try:
+        sync_auto_shopping(conn)
+    except Exception as exc:  # noqa: BLE001 — the cooking is saved; a list side effect never fails it
+        conn.rollback()
+        log.warning("Minimum-stock sync after cooking recipe %d failed: %s", recipe_id, exc)
+    return result
 
 
 @router.post("/recipes/{recipe_id}/to-shopping", status_code=201)

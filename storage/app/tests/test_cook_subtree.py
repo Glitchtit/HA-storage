@@ -133,3 +133,12 @@ class TestCookSubtree:
             _cook([(cat, 3, "dl")])
         get_connection().commit()  # what the next unrelated request would do
         assert [lot["amount"] for lot in _lots(sku)] == [1]
+
+    def test_cooking_refreshes_the_minimum_stock_row(self):
+        yogurt = _mk("jugurtti-c10", unit="kpl", min_stock_amount=1)
+        client.post("/api/stock/add", json={"product_id": yogurt, "amount": 1})
+        _cook([(yogurt, 1, "kpl")])
+        assert _lots(yogurt) == []  # the last one is gone: stock is below min_stock
+        rows = [i for i in client.get("/api/shopping-list").json()
+                if i["product_id"] == yogurt and i["auto_added"] and not i["done"]]
+        assert len(rows) == 1 and rows[0]["amount"] == 1
