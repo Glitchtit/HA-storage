@@ -1354,6 +1354,35 @@ class TestReceiptEndpoints:
         )
         assert r.status_code in (502, 503), f"Expected 502/503 when AI not set, got {r.status_code}"
 
+    def test_parse_503_says_what_to_set_when_provider_is_not_claude(self, monkeypatch):
+        import ai_client
+        monkeypatch.setattr(ai_client, "_get_ai_config",
+                            lambda conn: {"provider": "gemini", "gemini_api_key": "g"})
+        r = client.post("/api/receipts/parse", json={"image_b64": "AAAA", "mime_type": "image/jpeg"})
+        assert r.status_code == 503
+        detail = r.json()["detail"]
+        assert "needs Claude" in detail and "claude_api_key" in detail
+        assert "call_ai_vision_json" not in detail
+
+    def test_parse_503_when_claude_refuses_the_key(self, monkeypatch):
+        import ai_client
+
+        class Refused(Exception):
+            status_code = 401
+
+        def refuse(*a, **k):
+            raise Refused("invalid x-api-key")
+
+        monkeypatch.setattr(ai_client, "_get_ai_config", lambda conn: {
+            "provider": "claude", "claude_api_key": "sk-SECRET", "claude_model": "m"})
+        monkeypatch.setattr(ai_client, "_call_claude_vision", refuse)
+        monkeypatch.setattr(ai_client.time, "sleep", lambda s: pytest.fail("must not retry"))
+        r = client.post("/api/receipts/parse", json={"image_b64": "AAAA", "mime_type": "image/jpeg"})
+        assert r.status_code == 503
+        detail = r.json()["detail"]
+        assert "refused the key" in detail and "claude_api_key" in detail
+        assert "sk-SECRET" not in detail
+
     def test_commit_creates_stock_entries(self):
         kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
         loc_id = client.get("/api/locations").json()[0]["id"]
@@ -1400,6 +1429,35 @@ class TestReceiptEndpoints:
         assert r["added"] == 1
         assert r["failed"] == 1
         assert len(r["errors"]) == 1
+
+    def test_commit_refuses_zero_and_negative_lines(self):
+        # A refund line (amount 0 or less) is reported per-line, not inserted as stock
+        kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
+        loc_id = client.get("/api/locations").json()[0]["id"]
+        pid = client.post(
+            "/api/products",
+            json={"name": f"ReceiptRefund_{id(self)}", "unit_id": kpl},
+        ).json()["id"]
+
+        r = client.post(
+            "/api/receipts/commit",
+            json={"lines": [
+                {"product_id": pid, "amount": -2, "unit_id": kpl, "location_id": loc_id},
+                {"product_id": pid, "amount": 0, "unit_id": kpl, "location_id": loc_id},
+                {"product_id": pid, "amount": 1, "unit_id": kpl, "location_id": loc_id},
+            ]},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["added"] == 1
+        assert body["failed"] == 2
+        assert len(body["errors"]) == 2
+        assert any(e.startswith("Line 0:") and "amount must be more than 0" in e for e in body["errors"])
+        assert any(e.startswith("Line 1:") and "amount must be more than 0" in e for e in body["errors"])
+
+        lots = client.get(f"/api/stock/product/{pid}").json()
+        assert len(lots) == 1
+        assert lots[0]["amount"] == 1
 
 
 def parseFloatSafe(v):
