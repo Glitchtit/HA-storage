@@ -38,6 +38,11 @@ class AiConfigError(ValueError):
     or retired model, a malformed request. Trying again cannot help."""
 
 
+class AiSetupError(AiConfigError):
+    """The AI is not set up for this job, or its key was refused: only a
+    change in the add-on options can fix it."""
+
+
 class AiTruncated(ValueError):
     """The answer was cut off at the output limit. The same request would be
     cut off again; the caller should ask for less (a smaller batch)."""
@@ -282,17 +287,21 @@ def call_ai_vision_json(
     """Call the AI provider with an image + prompt; parse the response as JSON.
 
     Claude-only for now (Gemini supports vision but isn't wired here). Raises
-    ValueError when provider != claude or claude_api_key is missing.
+    AiSetupError when provider != claude, claude_api_key is missing, or Claude
+    refuses the key.
     """
     if cfg is None:
         cfg = _get_ai_config(conn)
-    provider = cfg.get("provider", "gemini")
-    if provider != "claude":
-        raise ValueError(
-            f"call_ai_vision_json requires ai_provider=claude (got {provider!r})"
+    if cfg.get("provider", "gemini") != "claude":
+        raise AiSetupError(
+            "Reading receipts needs Claude: set ai_provider to claude and "
+            "claude_api_key in the Storage add-on options"
         )
     if not cfg.get("claude_api_key"):
-        raise AiConfigError("claude_api_key is not configured")
+        raise AiSetupError(
+            "Reading receipts needs a Claude key: set claude_api_key in the "
+            "Storage add-on options"
+        )
 
     def attempt() -> Any:
         raw, _stats = _call_claude_vision(
@@ -300,7 +309,16 @@ def call_ai_vision_json(
         )
         return json.loads(_extract_json(_strip_control_chars(raw)))
 
-    return _with_retries("Claude vision", attempt)
+    try:
+        return _with_retries("Claude vision", attempt)
+    except AiConfigError as exc:
+        cause = exc.__cause__
+        if cause is not None and _status(cause) in (401, 403):
+            raise AiSetupError(
+                "Claude refused the key: check claude_api_key in the Storage "
+                f"add-on options ({_refusal(cause)})"
+            ) from cause
+        raise
 
 
 # ---------------------------------------------------------------------------

@@ -1354,6 +1354,35 @@ class TestReceiptEndpoints:
         )
         assert r.status_code in (502, 503), f"Expected 502/503 when AI not set, got {r.status_code}"
 
+    def test_parse_503_says_what_to_set_when_provider_is_not_claude(self, monkeypatch):
+        import ai_client
+        monkeypatch.setattr(ai_client, "_get_ai_config",
+                            lambda conn: {"provider": "gemini", "gemini_api_key": "g"})
+        r = client.post("/api/receipts/parse", json={"image_b64": "AAAA", "mime_type": "image/jpeg"})
+        assert r.status_code == 503
+        detail = r.json()["detail"]
+        assert "needs Claude" in detail and "claude_api_key" in detail
+        assert "call_ai_vision_json" not in detail
+
+    def test_parse_503_when_claude_refuses_the_key(self, monkeypatch):
+        import ai_client
+
+        class Refused(Exception):
+            status_code = 401
+
+        def refuse(*a, **k):
+            raise Refused("invalid x-api-key")
+
+        monkeypatch.setattr(ai_client, "_get_ai_config", lambda conn: {
+            "provider": "claude", "claude_api_key": "sk-SECRET", "claude_model": "m"})
+        monkeypatch.setattr(ai_client, "_call_claude_vision", refuse)
+        monkeypatch.setattr(ai_client.time, "sleep", lambda s: pytest.fail("must not retry"))
+        r = client.post("/api/receipts/parse", json={"image_b64": "AAAA", "mime_type": "image/jpeg"})
+        assert r.status_code == 503
+        detail = r.json()["detail"]
+        assert "refused the key" in detail and "claude_api_key" in detail
+        assert "sk-SECRET" not in detail
+
     def test_commit_creates_stock_entries(self):
         kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
         loc_id = client.get("/api/locations").json()[0]["id"]

@@ -15,6 +15,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
+from ai_client import AiSetupError
 from models import (
     ReceiptCommitRequest,
     ReceiptCommitResponse,
@@ -41,8 +42,9 @@ def _get_db():
 def parse_receipt_endpoint(body: ReceiptParseRequest):
     """Send the image to vision AI and return parsed+matched lines.
 
-    Returns 503 when AI is misconfigured (e.g. claude_api_key missing), 400 on
-    bad input, 502 when the vision call fails after retries.
+    Returns 503 when AI is not set up for receipts (provider not claude, no
+    claude_api_key, or the key refused), 400 on bad input, 502 when the vision
+    call fails otherwise.
     """
     if not body.image_b64:
         raise HTTPException(400, "image_b64 is required")
@@ -52,11 +54,10 @@ def parse_receipt_endpoint(body: ReceiptParseRequest):
     conn = _get_db()
     try:
         parsed = parse_receipt(body.image_b64, body.mime_type, conn)
+    except AiSetupError as exc:
+        raise HTTPException(503, str(exc)) from exc
     except ValueError as exc:
-        msg = str(exc)
-        if "api_key" in msg or "ai_provider" in msg:
-            raise HTTPException(503, msg) from exc
-        raise HTTPException(502, msg) from exc
+        raise HTTPException(502, str(exc)) from exc
 
     enriched = match_lines_to_products(parsed.get("lines", []), conn)
     return {

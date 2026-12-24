@@ -1,3 +1,10 @@
+## 0.31.16
+
+- Receipts: a refund line (amount 0 or less) is reported as an error for that line instead of adding negative stock; the other lines still go in
+- Receipts: a comma number, an odd line or a missing store name from the AI no longer throws away the whole receipt photo
+- Optimize and Fix expiry say "AI is not set up" straight away when no AI provider and key are set, instead of saying they started and then failing
+- Reading a receipt without Claude says what to set ("set ai_provider to claude and claude_api_key"), and a refused Claude key is reported as a setup problem, not as a failed read
+
 ## 0.31.15
 
 - Cooking a recipe updates the minimum-stock rows on the shopping list right away, not up to 5 minutes later
