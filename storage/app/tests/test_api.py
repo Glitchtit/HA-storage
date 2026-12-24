@@ -1401,6 +1401,35 @@ class TestReceiptEndpoints:
         assert r["failed"] == 1
         assert len(r["errors"]) == 1
 
+    def test_commit_refuses_zero_and_negative_lines(self):
+        # A refund line (amount 0 or less) is reported per-line, not inserted as stock
+        kpl = next(u["id"] for u in client.get("/api/units").json() if u["abbreviation"] == "kpl")
+        loc_id = client.get("/api/locations").json()[0]["id"]
+        pid = client.post(
+            "/api/products",
+            json={"name": f"ReceiptRefund_{id(self)}", "unit_id": kpl},
+        ).json()["id"]
+
+        r = client.post(
+            "/api/receipts/commit",
+            json={"lines": [
+                {"product_id": pid, "amount": -2, "unit_id": kpl, "location_id": loc_id},
+                {"product_id": pid, "amount": 0, "unit_id": kpl, "location_id": loc_id},
+                {"product_id": pid, "amount": 1, "unit_id": kpl, "location_id": loc_id},
+            ]},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["added"] == 1
+        assert body["failed"] == 2
+        assert len(body["errors"]) == 2
+        assert any(e.startswith("Line 0:") and "amount must be more than 0" in e for e in body["errors"])
+        assert any(e.startswith("Line 1:") and "amount must be more than 0" in e for e in body["errors"])
+
+        lots = client.get(f"/api/stock/product/{pid}").json()
+        assert len(lots) == 1
+        assert lots[0]["amount"] == 1
+
 
 def parseFloatSafe(v):
     try:

@@ -81,6 +81,9 @@ def commit_receipt_endpoint(body: ReceiptCommitRequest):
     purchases: list[tuple[int, float, int, int]] = []
     for idx, line in enumerate(body.lines):
         try:
+            if line.amount <= 0:
+                errors.append(f"Line {idx}: amount must be more than 0")
+                continue
             product = conn.execute(
                 "SELECT id, unit_id, location_id, default_best_before_days, unit_price "
                 "FROM products WHERE id = ?",
