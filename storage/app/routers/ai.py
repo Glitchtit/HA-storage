@@ -89,6 +89,15 @@ def _run_task(task_id: str, kwargs: dict[str, Any]) -> None:
             _running_task_id = None
 
 
+def _require_ai(conn) -> None:
+    import ai_client
+    if not ai_client.is_configured(ai_client._get_ai_config(conn)):
+        raise HTTPException(
+            status_code=400,
+            detail="AI is not set up: choose ai_provider and its key in the Storage add-on options",
+        )
+
+
 def _start_task(mode: str, kwargs: dict[str, Any]) -> dict[str, str]:
     """Register and start a job; 409 while another one runs."""
     global _running_task_id
@@ -173,6 +182,7 @@ def start_optimize(body: dict[str, Any] = None):  # type: ignore[assignment]
     import enrich
 
     body = body or {}
+    _require_ai(get_connection())
     product_ids: list[int] | None = body.get("product_ids") or None
     missing_only = bool(body.get("ungrouped_only", False)) and not product_ids
     if missing_only and not enrich.missing(get_connection()):
@@ -200,7 +210,9 @@ def start_expiry_fix(body: dict[str, Any] = None):  # type: ignore[assignment]
     Body (optional JSON):
         product_ids: list[int]
     """
+    from main import get_connection
     body = body or {}
+    _require_ai(get_connection())
     return _start_task(
         "expiry-fix",
         {"product_ids": body.get("product_ids") or None, "fields": ("shelf_life",)},

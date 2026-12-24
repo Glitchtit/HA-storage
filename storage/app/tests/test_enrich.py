@@ -602,6 +602,11 @@ class TestOptimizeEndpoints:
         def start(self):
             self._t(*self._a)
 
+    @pytest.fixture(autouse=True)
+    def _ai_set_up(self, monkeypatch):
+        import ai_client
+        monkeypatch.setattr(ai_client, "is_configured", lambda cfg: True)
+
     def _run(self, monkeypatch, body, result=None):
         """POST /ai/optimize with the job run in place; returns (response,
         the arguments enrich.run got)."""
@@ -661,6 +666,18 @@ class TestOptimizeEndpoints:
         r = client.put("/api/ai/optimize/categories", json={"categories": ["Uusi ryhmä e23"]})
         assert r.status_code == 200
         assert "Uusi ryhmä e23" in {g["name"] for g in client.get("/api/product-groups").json()}
+
+
+class TestOptimizeWithoutAi:
+    def test_the_endpoints_refuse_when_no_ai_is_set_up(self, monkeypatch):
+        import ai_client
+        monkeypatch.setattr(ai_client, "is_configured", lambda cfg: False)
+        monkeypatch.setattr(enrich, "run",
+                            lambda conn, ai, **kw: pytest.fail("the job must not start"))
+        for url in ("/api/ai/optimize", "/api/ai/fix-expiry"):
+            r = client.post(url, json={"product_ids": [1]})
+            assert r.status_code == 400, url
+            assert "not set up" in r.json()["detail"], url
 
 
 class TestAvailabilityKeepsPrice:
