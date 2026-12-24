@@ -63,7 +63,7 @@ def parse_receipt(image_b64: str, mime_type: str, conn) -> dict[str, Any]:
     result = call_ai_vision_json(_RECEIPT_PROMPT, image_b64, mime_type, conn)
     if not isinstance(result, dict):
         raise ValueError("Vision response was not a JSON object")
-    result.setdefault("store", "unknown")
+    result["store"] = result.get("store") or "unknown"
     result.setdefault("date", None)
     result.setdefault("lines", [])
     if not isinstance(result["lines"], list):
@@ -102,6 +102,20 @@ def _score(raw_tokens: list[str], product_tokens: list[str], product_name: str, 
     return 0.7 * token_score + 0.3 * string_score
 
 
+def _num(value: Any) -> float | None:
+    """A number from the AI's answer: accepts 2, 2.0, "2.00" and "2,00"; None when unreadable."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip().replace(",", "."))
+        except ValueError:
+            return None
+    return None
+
+
 def match_lines_to_products(
     lines: list[dict[str, Any]],
     conn,
@@ -125,6 +139,8 @@ def match_lines_to_products(
 
     enriched: list[dict[str, Any]] = []
     for line in lines:
+        if not isinstance(line, dict):
+            continue
         raw_text = str(line.get("raw_text") or "").strip()
         raw_tokens = _tokenize(raw_text)
         best_id: int | None = None
@@ -140,9 +156,9 @@ def match_lines_to_products(
         suggested = best_id if best_score >= min_confidence else None
         enriched.append({
             "raw_text": raw_text,
-            "qty": float(line.get("qty") or 1),
+            "qty": _num(line.get("qty")) or 1,
             "unit": line.get("unit"),
-            "price": line.get("price"),
+            "price": _num(line.get("price")),
             "suggested_product_id": suggested,
             "suggested_unit_id": best_unit if suggested else None,
             "confidence": round(best_score, 2),
