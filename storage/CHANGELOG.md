@@ -1,3 +1,8 @@
+## 0.31.17
+
+- Recipes: cooking or adding to the shopping list with 0 servings is refused, instead of using the whole recipe
+- Recipes: adding a recipe whose name has a comma to the shopping list twice no longer repeats its name and amount in the row
+
 ## 0.31.16
 
 - Receipts: a refund line (amount 0 or less) is reported as an error for that line instead of adding negative stock; the other lines still go in
