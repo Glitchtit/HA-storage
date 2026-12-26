@@ -204,6 +204,24 @@ class TestToShopping:
         get_connection().commit()  # what the next unrelated request would do
         assert _rows(cream) == [] and _rows(milk) == []
 
+    def test_comma_recipe_name_pushed_twice_does_not_double(self):
+        milk = _mk("maito-comma", unit="dl", kind="concept")
+        porridge = _recipe("Puuro comma", [(milk, 2, "dl", "loose")])
+        pasta = _recipe("Pasta, tomaatti", [(milk, 3, "dl", "loose")])
+        _push(porridge)
+        _push(pasta)
+        _push(pasta)
+        assert [(r["amount"], r["note"]) for r in _rows(milk)] == [
+            (5.0, "From recipe: Puuro comma, Pasta, tomaatti")]
+
+    def test_zero_servings_is_rejected_and_adds_nothing(self):
+        cat = _mk("juusto-s13", unit="g", kind="concept")
+        rid = _recipe("Vuoka s13", [(cat, 200, "g", "loose")])
+        # _push asserts 201, so post directly to see the refusal.
+        r = client.post(f"/api/recipes/{rid}/to-shopping", json={"servings": 0})
+        assert r.status_code == 400, r.text
+        assert _rows(cat) == []
+
 
 class TestLegacyRecipeNote:
     """Rows written before the English UI carry "Reseptistä: "; they are

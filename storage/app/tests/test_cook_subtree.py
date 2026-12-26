@@ -142,3 +142,12 @@ class TestCookSubtree:
         rows = [i for i in client.get("/api/shopping-list").json()
                 if i["product_id"] == yogurt and i["auto_added"] and not i["done"]]
         assert len(rows) == 1 and rows[0]["amount"] == 1
+
+    def test_zero_servings_is_rejected_and_deducts_nothing(self):
+        eggs = _mk("munat-c11", unit="kpl")
+        client.post("/api/stock/add", json={"product_id": eggs, "amount": 10})
+        rid = client.post("/api/recipes", json={"name": "Omeletti c11", "servings": 4,
+            "ingredients": [{"product_id": eggs, "amount": 4, "unit_id": _u("kpl")}]}).json()["id"]
+        r = client.post(f"/api/recipes/{rid}/cook", json={"servings": 0})
+        assert r.status_code == 400, r.text
+        assert sum(l["amount"] for l in _lots(eggs)) == 10

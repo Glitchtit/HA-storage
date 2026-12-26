@@ -317,7 +317,9 @@ def recipe_to_shopping(recipe_id: int, body: RecipeToShoppingRequest | None = No
     if not recipe:
         raise HTTPException(404, f"Recipe {recipe_id} not found")
     ratio = 1.0
-    if body.servings:
+    if body.servings is not None:
+        if body.servings <= 0:
+            raise HTTPException(400, "servings must be > 0")
         ratio = float(body.servings) / float(recipe["servings"] or 1)
 
     cat = Catalog(conn)

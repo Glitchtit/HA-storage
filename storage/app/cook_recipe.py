@@ -52,7 +52,7 @@ def cook_recipe(conn, recipe_id: int, *, servings: float | None = None) -> dict[
     if not recipe:
         raise ValueError(f"Recipe {recipe_id} not found")
     base_servings = float(recipe["servings"] or 1)
-    target_servings = float(servings) if servings else base_servings
+    target_servings = float(servings) if servings is not None else base_servings
     if target_servings <= 0:
         raise ValueError("servings must be > 0")
     ratio = target_servings / base_servings
