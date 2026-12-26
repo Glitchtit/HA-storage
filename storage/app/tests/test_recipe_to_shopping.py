@@ -204,6 +204,16 @@ class TestToShopping:
         get_connection().commit()  # what the next unrelated request would do
         assert _rows(cream) == [] and _rows(milk) == []
 
+    def test_comma_recipe_name_pushed_twice_does_not_double(self):
+        milk = _mk("maito-comma", unit="dl", kind="concept")
+        porridge = _recipe("Puuro comma", [(milk, 2, "dl", "loose")])
+        pasta = _recipe("Pasta, tomaatti", [(milk, 3, "dl", "loose")])
+        _push(porridge)
+        _push(pasta)
+        _push(pasta)
+        assert [(r["amount"], r["note"]) for r in _rows(milk)] == [
+            (5.0, "From recipe: Puuro comma, Pasta, tomaatti")]
+
 
 class TestLegacyRecipeNote:
     """Rows written before the English UI carry "Reseptistä: "; they are

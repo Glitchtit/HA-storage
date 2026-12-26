@@ -33,6 +33,13 @@ def recipe_note_names(note: str | None) -> list[str] | None:
     return None
 
 
+def _name_in_note_names(recipe_name: str, names: list[str]) -> bool:
+    if recipe_name in names:
+        return True
+    # A name with a comma was split by recipe_note_names; match it whole.
+    return "," in recipe_name and f", {recipe_name}, " in f", {", ".join(names)}, "
+
+
 def row_unit(cat: Catalog, product_id: int, unit_id: int | None) -> tuple[Unit, str] | None:
     """(unit, dimension) of a shopping quantity; NULL means retail packages."""
     if unit_id is None:
@@ -48,7 +55,7 @@ def _merged_note(note: str | None, recipe_name: str) -> str:
     names = recipe_note_names(note)
     if names is None:
         return note or ""
-    if recipe_name not in names:
+    if not _name_in_note_names(recipe_name, names):
         names.append(recipe_name)
     return NOTE_PREFIX + ", ".join(names)
 
@@ -63,7 +70,7 @@ def recipe_already_listed(conn: sqlite3.Connection, product_id: int, recipe_id: 
     ).fetchall():
         if row["recipe_id"] == recipe_id:
             return True
-        if recipe_name in (recipe_note_names(row["note"]) or []):
+        if _name_in_note_names(recipe_name, recipe_note_names(row["note"]) or []):
             return True
     return False
 
