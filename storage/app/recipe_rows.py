@@ -7,10 +7,12 @@ ingredient's unit. Two exceptions keep rows buyable:
   converted to whole retail packages (unit NULL);
 - a need is merged into an existing open recipe row of the same product when
   the units convert, and the row's note lists every recipe ("From recipe: A, B").
-Manual rows are never touched.
+Which recipes a row carries is kept by id in recipe_ids: the note is for
+people, and a recipe name may itself contain ", ". Manual rows are never touched.
 """
 from __future__ import annotations
 
+import json
 import math
 import sqlite3
 
@@ -52,27 +54,41 @@ def row_unit(cat: Catalog, product_id: int, unit_id: int | None) -> tuple[Unit, 
 
 
 def _merged_note(note: str | None, recipe_name: str) -> str:
-    names = recipe_note_names(note)
-    if names is None:
-        return note or ""
-    if not _name_in_note_names(recipe_name, names):
-        names.append(recipe_name)
-    return NOTE_PREFIX + ", ".join(names)
+    """The note with one more recipe appended; names already in it stay as
+    written."""
+    note = note or ""
+    for prefix in (NOTE_PREFIX, *LEGACY_NOTE_PREFIXES):
+        if note.startswith(prefix):
+            rest = note[len(prefix):].strip()
+            return NOTE_PREFIX + (f"{rest}, {recipe_name}" if rest else recipe_name)
+    return note
 
 
-def recipe_already_listed(conn: sqlite3.Connection, product_id: int, recipe_id: int, recipe_name: str) -> bool:
+def _row_recipe_ids(conn: sqlite3.Connection, row: sqlite3.Row) -> list[int]:
+    """Ids of the recipes an open recipe row carries. A row written before
+    recipe_ids existed has only recipe_id and its note; the recipes named in
+    the note are looked up by name."""
+    if row["recipe_ids"]:
+        return json.loads(row["recipe_ids"])
+    ids = [row["recipe_id"]]
+    names = recipe_note_names(row["note"]) or []
+    for r in conn.execute("SELECT id, name FROM recipes").fetchall():
+        if r["id"] not in ids and _name_in_note_names(r["name"], names):
+            ids.append(r["id"])
+    return ids
+
+
+def recipe_already_listed(conn: sqlite3.Connection, product_id: int, recipe_id: int) -> bool:
     """True when an open recipe row for this product already carries this
     recipe — pressing "add to list" twice must not double the amounts."""
-    for row in conn.execute(
-        "SELECT recipe_id, note FROM shopping_list "
-        "WHERE product_id = ? AND done = 0 AND recipe_id IS NOT NULL",
-        (product_id,),
-    ).fetchall():
-        if row["recipe_id"] == recipe_id:
-            return True
-        if _name_in_note_names(recipe_name, recipe_note_names(row["note"]) or []):
-            return True
-    return False
+    return any(
+        recipe_id in _row_recipe_ids(conn, row)
+        for row in conn.execute(
+            "SELECT recipe_id, recipe_ids, note FROM shopping_list "
+            "WHERE product_id = ? AND done = 0 AND recipe_id IS NOT NULL",
+            (product_id,),
+        ).fetchall()
+    )
 
 
 def needs_in_unit(cat: Catalog, product_id: int, unit: Unit, needs: list[tuple[float, Unit]]) -> float:
@@ -107,7 +123,7 @@ def add_recipe_need(
 
     new_side = row_unit(cat, product_id, unit_id)
     for row in conn.execute(
-        "SELECT id, amount, unit_id, note FROM shopping_list "
+        "SELECT id, amount, unit_id, note, recipe_id, recipe_ids FROM shopping_list "
         "WHERE product_id = ? AND done = 0 AND recipe_id IS NOT NULL AND auto_added = 0 "
         "ORDER BY created_at, id",
         (product_id,),
@@ -121,17 +137,20 @@ def add_recipe_need(
         )
         if conv is None:
             continue
+        ids, note = _row_recipe_ids(conn, row), row["note"]
+        if recipe_id not in ids:
+            ids, note = [*ids, recipe_id], _merged_note(note, recipe_name)
         conn.execute(
-            "UPDATE shopping_list SET amount = ?, note = ? WHERE id = ?",
-            (round(float(row["amount"]) + conv.amount, 3), _merged_note(row["note"], recipe_name), row["id"]),
+            "UPDATE shopping_list SET amount = ?, note = ?, recipe_ids = ? WHERE id = ?",
+            (round(float(row["amount"]) + conv.amount, 3), note, json.dumps(ids), row["id"]),
         )
         return row["id"], True
 
     product = cat.product(product_id) or {}
     cur = conn.execute(
-        "INSERT INTO shopping_list (product_id, amount, unit_id, note, recipe_id, ha_item_name) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO shopping_list (product_id, amount, unit_id, note, recipe_id, recipe_ids, ha_item_name) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (product_id, round(amount, 3), unit_id, NOTE_PREFIX + recipe_name, recipe_id,
-         product.get("name")),
+         json.dumps([recipe_id]), product.get("name")),
     )
     return cur.lastrowid, False

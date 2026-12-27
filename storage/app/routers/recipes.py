@@ -328,7 +328,7 @@ def recipe_to_shopping(recipe_id: int, body: RecipeToShoppingRequest | None = No
     # not make a second ingredient of the same product look "already listed".
     listed = {
         pid for pid in {ing["product_id"] for ing in ingredients}
-        if recipe_already_listed(conn, pid, recipe_id, recipe["name"])
+        if recipe_already_listed(conn, pid, recipe_id)
     }
     earlier: dict[int, list] = {}
     taste_added: set[int] = set()

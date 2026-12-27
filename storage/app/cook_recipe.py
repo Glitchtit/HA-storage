@@ -70,7 +70,7 @@ def cook_recipe(conn, recipe_id: int, *, servings: float | None = None) -> dict[
     # this recipe still gets both shortfalls.
     listed = {
         pid for pid in {int(ing["product_id"]) for ing in ingredients}
-        if recipe_already_listed(conn, pid, recipe_id, recipe["name"])
+        if recipe_already_listed(conn, pid, recipe_id)
     }
     # Deductions and list rows commit together or not at all: the connection
     # is shared, so a half-done cook would leak into the next request's commit.

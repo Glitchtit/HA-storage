@@ -137,12 +137,13 @@ def restore_cleared(conn: sqlite3.Connection, stock_id: int, take: float) -> lis
         amount = round(back, 3)
         conn.execute(
             "INSERT INTO shopping_list (id, product_id, amount, unit_id, note, done, recipe_id, bundle_id, "
-            "auto_added, ha_item_name, preferred_product_id, created_at) "
-            "VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?)",
+            "auto_added, ha_item_name, preferred_product_id, created_at, recipe_ids) "
+            "VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?)",
             (snap["id"], snap["product_id"], amount, _existing(conn, "units", snap.get("unit_id")),
              snap.get("note") or "", _existing(conn, "recipes", snap.get("recipe_id")),
              _existing(conn, "bundles", snap.get("bundle_id")), snap.get("ha_item_name"),
-             _existing(conn, "products", snap.get("preferred_product_id")), snap.get("created_at")),
+             _existing(conn, "products", snap.get("preferred_product_id")), snap.get("created_at"),
+             snap.get("recipe_ids")),
         )
         restored.append({"id": snap["id"], "product_id": snap["product_id"], "amount": amount})
     return restored

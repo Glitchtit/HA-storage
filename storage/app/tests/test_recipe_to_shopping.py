@@ -214,6 +214,24 @@ class TestToShopping:
         assert [(r["amount"], r["note"]) for r in _rows(milk)] == [
             (5.0, "From recipe: Puuro comma, Pasta, tomaatti")]
 
+    def test_comma_name_without_space_pushed_twice_does_not_double(self):
+        milk = _mk("maito-comma-ns", unit="dl", kind="concept")
+        porridge = _recipe("Puuro comma-ns", [(milk, 2, "dl", "loose")])
+        pasta = _recipe("Pasta,tomaatti", [(milk, 3, "dl", "loose")])
+        _push(porridge)
+        _push(pasta)
+        _push(pasta)
+        assert [(r["amount"], r["note"]) for r in _rows(milk)] == [
+            (5.0, "From recipe: Puuro comma-ns, Pasta,tomaatti")]
+
+    def test_two_recipes_do_not_make_up_a_comma_name(self):
+        milk = _mk("maito-comma-fp", unit="dl", kind="concept")
+        _push(_recipe("Pasta", [(milk, 1, "dl", "loose")]))
+        _push(_recipe("tomaatti", [(milk, 1, "dl", "loose")]))
+        assert _push(_recipe("Pasta, tomaatti", [(milk, 3, "dl", "loose")]))["added"] == 1
+        assert [(r["amount"], r["note"]) for r in _rows(milk)] == [
+            (5.0, "From recipe: Pasta, tomaatti, Pasta, tomaatti")]
+
     def test_zero_servings_is_rejected_and_adds_nothing(self):
         cat = _mk("juusto-s13", unit="g", kind="concept")
         rid = _recipe("Vuoka s13", [(cat, 200, "g", "loose")])
