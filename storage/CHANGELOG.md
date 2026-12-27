@@ -1,3 +1,9 @@
+## 0.31.18
+
+- Recipes: a recipe name with a comma no longer doubles amounts on the shopping list or stops another recipe from being added
+- Recipes: sending a recipe again for more servings tops its shopping rows up to the new amount, instead of adding nothing
+- Settings: the Gemini and Claude API keys are hidden on the add-on's settings page
+
 ## 0.31.17
 
 - Recipes: cooking or adding to the shopping list with 0 servings is refused, instead of using the whole recipe
