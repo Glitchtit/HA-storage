@@ -39,12 +39,12 @@
     "house_rules": ""
   },
   "schema": {
-    "gemini_api_key": "str?",
+    "gemini_api_key": "password?",
     "gemini_model": "str?",
     "ai_provider": "list(gemini|claude|ollama)?",
     "ollama_url": "str?",
     "ollama_model": "str?",
-    "claude_api_key": "str?",
+    "claude_api_key": "password?",
     "claude_model": "str?",
     "debug": "bool?",
     "scraper_url": "str?",
