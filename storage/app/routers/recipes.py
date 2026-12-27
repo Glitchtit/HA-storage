@@ -10,7 +10,7 @@ import sku_finder
 from availability import EPS, fallback_root, need_status
 from cook_recipe import cook_recipe
 from facts import Catalog
-from recipe_rows import add_recipe_need, needs_in_unit, recipe_already_listed
+from recipe_rows import add_recipe_need, needs_in_unit, recipe_already_listed, top_up_recipe_need
 from routers.shopping import sync_auto_shopping
 from models import (
     CookRecipeRequest,
@@ -307,7 +307,9 @@ def recipe_to_shopping(recipe_id: int, body: RecipeToShoppingRequest | None = No
     added as one package when nothing of it is in stock (or in mode "all").
     A product used twice in the recipe gets both needs, sharing its stock
     between them. Pressing the button again does not double rows that are
-    already listed. Any unexpected error rolls the whole push back.
+    already listed; pushing for more servings raises this recipe's share of
+    them to the new need, never lowers it. Any unexpected error rolls the
+    whole push back.
     """
     body = body or RecipeToShoppingRequest()
     if body.mode not in ("missing", "missing_and_opened", "all"):
@@ -332,10 +334,16 @@ def recipe_to_shopping(recipe_id: int, body: RecipeToShoppingRequest | None = No
     }
     earlier: dict[int, list] = {}
     taste_added: set[int] = set()
-    created = merged = 0
+    created = merged = updated = 0
+    pushed: dict[int, list[float]] = {}
 
     def add(pid: int, amount: float, unit_id: int | None) -> None:
-        nonlocal created, merged
+        nonlocal created, merged, updated
+        if pid in listed:
+            updated += top_up_recipe_need(
+                conn, cat, product_id=pid, amount=amount, unit_id=unit_id,
+                recipe_id=recipe_id, pushed=pushed)
+            return
         _, was_merged = add_recipe_need(
             conn, cat, product_id=pid, amount=amount, unit_id=unit_id,
             recipe_id=recipe_id, recipe_name=recipe["name"])
@@ -346,7 +354,7 @@ def recipe_to_shopping(recipe_id: int, body: RecipeToShoppingRequest | None = No
         for ing in ingredients:
             pid = ing["product_id"]
             root = fallback_root(cat, pid, ing["specificity"])
-            if pid in listed or (cat.product(root) or {}).get("staple"):
+            if (cat.product(root) or {}).get("staple"):
                 continue
             unit = cat.unit(ing["unit_id"])
             need = float(ing["amount"] or 0) * ratio
@@ -381,7 +389,8 @@ def recipe_to_shopping(recipe_id: int, body: RecipeToShoppingRequest | None = No
         raise
     if created + merged:
         sku_finder.start()
-    return {"added": created + merged, "created": created, "merged": merged}
+    return {"added": created + merged + updated, "created": created, "merged": merged,
+            "updated": updated}
 
 
 # ── Individual ingredient management ───────────────────────────────────────

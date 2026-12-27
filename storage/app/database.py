@@ -678,6 +678,11 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
     if "recipe_ids" not in sl_cols:
         conn.execute("ALTER TABLE shopping_list ADD COLUMN recipe_ids TEXT")
         log.info("Added recipe_ids column to shopping_list.")
+    # Each recipe's share of a merged recipe row, as JSON {id: amount in the
+    # row's unit}, so a re-push for more servings tops up only its own share.
+    if "recipe_shares" not in sl_cols:
+        conn.execute("ALTER TABLE shopping_list ADD COLUMN recipe_shares TEXT")
+        log.info("Added recipe_shares column to shopping_list.")
     conn.commit()
 
 

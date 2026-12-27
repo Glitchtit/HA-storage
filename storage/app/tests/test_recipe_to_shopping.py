@@ -275,3 +275,60 @@ class TestLegacyRecipeNote:
             "note": "Reseptistä: Kastike s12", "recipe_id": other})
         assert _push(rid)["added"] == 0
         assert [r["amount"] for r in _rows(cat)] == [2]
+
+
+class TestRepushForMoreServings:
+    """A second push of a listed recipe for more servings raises its share of
+    the row to the new need; it never lowers it and never adds it twice."""
+
+    def test_more_servings_tops_up(self):
+        milk = _mk("maito-s20", unit="dl", kind="concept")
+        rid = _recipe("Puuro s20", [(milk, 4, "dl", "loose")])
+        _push(rid, servings=4)
+        result = _push(rid, servings=8)
+        assert result["added"] == 1 and result["updated"] == 1 and result["created"] == 0
+        assert [r["amount"] for r in _rows(milk)] == [8]
+
+    def test_fewer_servings_never_lowers(self):
+        milk = _mk("maito-s21", unit="dl", kind="concept")
+        rid = _recipe("Puuro s21", [(milk, 4, "dl", "loose")])
+        _push(rid, servings=8)
+        assert _push(rid, servings=4)["added"] == 0
+        assert [r["amount"] for r in _rows(milk)] == [8]
+
+    def test_same_servings_twice_stays(self):
+        milk = _mk("maito-s22", unit="dl", kind="concept")
+        rid = _recipe("Puuro s22", [(milk, 4, "dl", "loose")])
+        _push(rid, servings=4)
+        _push(rid, servings=4)
+        _push(rid, servings=4)
+        assert [r["amount"] for r in _rows(milk)] == [4]
+
+    def test_shared_row_raises_only_this_recipes_share(self):
+        flour = _mk("jauho-s23", unit="dl", kind="concept")
+        r1 = _recipe("Pulla s23", [(flour, 3, "dl", "loose")])
+        r2 = _recipe("Leipä s23", [(flour, 2, "dl", "loose")])
+        _push(r1, servings=4)
+        _push(r2, servings=4)
+        assert _push(r1, servings=8)["updated"] == 1
+        assert [r["amount"] for r in _rows(flour)] == [8]  # 6 (Pulla) + 2 (Leipä)
+        assert _push(r2, servings=4)["added"] == 0
+        assert [r["amount"] for r in _rows(flour)] == [8]
+
+    def test_one_product_twice_in_recipe_adds_up(self):
+        milk = _mk("maito-s24", unit="dl", kind="concept")
+        rid = _recipe("Puuro s24", [(milk, 2, "dl", "loose"), (milk, 1, "dl", "loose")])
+        _push(rid, servings=4)
+        assert [r["amount"] for r in _rows(milk)] == [3]
+        _push(rid, servings=8)
+        assert [r["amount"] for r in _rows(milk)] == [6]
+
+    def test_row_from_before_shares_counts_as_this_recipes(self):
+        milk = _mk("maito-s25", unit="dl", kind="concept")
+        rid = _recipe("Puuro s25", [(milk, 4, "dl", "loose")])
+        r = client.post("/api/shopping-list", json={
+            "product_id": milk, "amount": 4, "unit_id": _u("dl"),
+            "note": "From recipe: Puuro s25", "recipe_id": rid})
+        assert r.status_code == 201, r.text
+        _push(rid, servings=8)
+        assert [r["amount"] for r in _rows(milk)] == [8]
