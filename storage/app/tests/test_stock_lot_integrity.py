@@ -67,6 +67,36 @@ def test_consume_in_tenths_leaves_no_dust():
     assert pid not in [s["product_id"] for s in client.get("/api/stock").json()]
 
 
+def _pack_product(name):
+    units = {u["abbreviation"]: u["id"] for u in client.get("/api/units").json()}
+    r = client.post("/api/products", json={"name": name, "unit_id": units["kpl"], "kind": "sku",
+                                           "content_amount": 1, "content_unit_id": units["l"]})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_consume_half_a_pack_marks_it_opened():
+    # Matches cooking the same amount (WRE-1251).
+    pid = _pack_product("lot-integrity half pack")
+    _post("/api/stock/add", product_id=pid, amount=2)
+    _post("/api/stock/consume", product_id=pid, amount=0.5)
+    assert _lots(pid) == [(1.5, 1.0)]
+
+
+def test_consume_a_whole_pack_leaves_the_rest_unopened():
+    pid = _pack_product("lot-integrity whole pack")
+    _post("/api/stock/add", product_id=pid, amount=2)
+    _post("/api/stock/consume", product_id=pid, amount=1)
+    assert _lots(pid) == [(1.0, 0.0)]
+
+
+def test_spoiling_half_a_pack_keeps_it_unopened():
+    pid = _pack_product("lot-integrity spoil half pack")
+    _post("/api/stock/add", product_id=pid, amount=2)
+    _post("/api/stock/consume", product_id=pid, amount=0.5, spoiled=True)
+    assert _lots(pid) == [(1.5, 0.0)]
+
+
 def test_transfer_moves_the_opened_share_along():
     pid = _product("lot-integrity transfer")
     src, dst = (loc["id"] for loc in client.get("/api/locations").json()[:2])

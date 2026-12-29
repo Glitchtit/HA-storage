@@ -332,3 +332,26 @@ class TestRepushForMoreServings:
         assert r.status_code == 201, r.text
         _push(rid, servings=8)
         assert [r["amount"] for r in _rows(milk)] == [8]
+
+    def test_unit_edit_carries_the_shares(self):
+        milk = _mk("maito-s26", unit="dl", kind="concept")
+        rid = _recipe("Puuro s26", [(milk, 4, "dl", "loose")])
+        _push(rid, servings=4)
+        row = _rows(milk)[0]
+        r = client.put(f"/api/shopping-list/{row['id']}", json={"amount": 400, "unit_id": _u("ml")})
+        assert r.status_code == 200, r.text
+        assert _push(rid, servings=8)["updated"] == 1
+        assert [(r["amount"], r["unit_id"]) for r in _rows(milk)] == [(800, _u("ml"))]
+
+    def test_stepper_to_packages_then_more_servings(self):
+        # HA-stock's ± stepper sends {amount, unit_id: None}.
+        sku = _mk("Maito 1 l s27", kind="sku", content_amount=1, content_unit_id=_u("l"))
+        rid = _recipe("Puuro s27", [(sku, 4, "dl", "strict")])
+        _push(rid, servings=4)
+        row = _rows(sku)[0]
+        r = client.put(f"/api/shopping-list/{row['id']}", json={"amount": 1, "unit_id": None})
+        assert r.status_code == 200, r.text
+        assert _push(rid, servings=16)["updated"] == 1  # 16 dl = 1.6 packs
+        assert [(r["amount"], r["unit_id"]) for r in _rows(sku)] == [(2, None)]
+        assert _push(rid, servings=20)["added"] == 0  # 2 l already covers 20 dl
+        assert [r["amount"] for r in _rows(sku)] == [2]

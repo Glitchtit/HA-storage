@@ -25,7 +25,10 @@ from models import (
     StockTransfer,
 )
 from availability import EPS
+from cook_recipe import opened_after_use
 from database import fallback_location_id
+from facts import Catalog
+from quantity import PACKAGE
 from list_clearing import restore_cleared
 from routers.history import log_event
 from routers.shopping import sync_auto_shopping, consume_shopping_for_purchase
@@ -229,6 +232,12 @@ def add_stock(body: StockAdd):
     return {**entry, "cleared_rows": cleared}
 
 
+def _counted_in_packs(cat: Catalog, lot) -> bool:
+    """Whether a lot counts retail packs (the test cook_recipe uses)."""
+    unit = cat.unit(lot["unit_id"])
+    return unit is not None and cat.stock_dim(lot["product_id"], unit) == PACKAGE
+
+
 @router.post("/stock/consume", status_code=200)
 def consume_stock(body: StockConsume):
     """Consume from oldest stock entries (FIFO by best_before_date)."""
@@ -242,6 +251,9 @@ def consume_stock(body: StockConsume):
             f"SELECT * FROM stock WHERE {where}" + _FIFO_ORDER_SQL, params
         ).fetchall()
 
+        # A pack left partly used counts as opened, as when cooking (WRE-1251).
+        # Spoiling keeps the opened share as it was.
+        cat = None if body.spoiled else Catalog(conn)
         remaining = body.amount
         consumed = 0.0
         taken = []  # each lot as it was before, so undo_consume can put it back
@@ -255,7 +267,9 @@ def consume_stock(body: StockConsume):
                 conn.execute("DELETE FROM stock WHERE id = ?", (entry["id"],))
             else:
                 # The opened item is the one used first.
-                opened = min(max((entry["amount_opened"] or 0) - take, 0), new_amount)
+                opened = max((entry["amount_opened"] or 0) - take, 0)
+                package = cat is not None and _counted_in_packs(cat, entry)
+                opened = opened_after_use(opened, new_amount, package=package)
                 conn.execute("UPDATE stock SET amount = ?, amount_opened = ? WHERE id = ?",
                              (new_amount, opened, entry["id"]))
             remaining -= take

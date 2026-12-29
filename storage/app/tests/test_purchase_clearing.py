@@ -276,3 +276,35 @@ class TestUndoingAMisScan:
         client.put(f"/api/shopping-list/{row}", json={"done": True})
         _correct(sku)
         assert (_row(row)["amount"], _row(row)["done"]) == (2, True)
+
+
+def _recipe(name, product_id, amount):
+    """A recipe of one serving-4 batch: `amount` of `product_id` in dl."""
+    r = client.post("/api/recipes", json={
+        "name": name, "servings": 4,
+        "ingredients": [{"product_id": product_id, "amount": amount,
+                         "unit_id": _u("dl"), "specificity": "loose"}]})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+class TestUndoingAPurchaseKeepsRecipeShares:
+    # Taking a merged recipe row back (undo-add) must also put its recipe
+    # shares back, or a later push of one of its recipes adds nothing.
+    def test_an_undone_purchase_leaves_the_row_growable_by_its_recipes(self):
+        flour = _mk("Jauho c23", unit="dl", kind="concept")
+        pulla = _recipe("Pulla c23", flour, 3)
+        leipa = _recipe("Leipa c23", flour, 2)
+        client.post(f"/api/recipes/{pulla}/to-shopping", json={"servings": 4})
+        client.post(f"/api/recipes/{leipa}/to-shopping", json={"servings": 4})
+
+        def open_amounts():
+            return [i["amount"] for i in client.get("/api/shopping-list").json()
+                    if i["product_id"] == flour and not i["done"]]
+
+        assert open_amounts() == [5]
+        lot = _buy(flour, 5, unit="dl")
+        assert client.post(f"/api/stock/{lot['id']}/undo-add", json={}).status_code == 200
+        assert open_amounts() == [5]
+        client.post(f"/api/recipes/{pulla}/to-shopping", json={"servings": 8})
+        assert open_amounts() == [8]

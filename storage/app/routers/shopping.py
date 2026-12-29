@@ -701,6 +701,13 @@ def update_shopping_item(item_id: int, body: ShoppingItemUpdate):
     if pin is not None:
         conn.execute("UPDATE products SET pin_brand = ? WHERE id = ?",
                      (pin, existing["product_id"]))
+    # recipe_shares are kept in the row's unit: a new unit (HA-stock's ±
+    # stepper always sends packages) carries them over in proportion to the
+    # row, or a repeat recipe push compares its need against the old unit.
+    if "unit_id" in updates and updates["unit_id"] != existing["unit_id"] and existing.get("recipe_shares"):
+        ratio = float(updates.get("amount", existing["amount"])) / (float(existing["amount"]) or 1.0)
+        updates["recipe_shares"] = json.dumps(
+            {k: round(v * ratio, 3) for k, v in json.loads(existing["recipe_shares"]).items()})
     if updates:
         set_clause = ", ".join(f"{k} = ?" for k in updates)
         conn.execute(

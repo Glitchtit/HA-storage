@@ -167,7 +167,8 @@ def top_up_recipe_need(
     `pushed` is kept by the caller for one push ({row id: [share before the
     push, this push's need so far]}), so two ingredients of one product add
     up. Rows whose share is unknown, or in a unit that does not convert, are
-    left alone. Returns True when the row grew. Does not commit."""
+    left alone. A row of retail packages grows to whole packages. Returns
+    True when the row grew. Does not commit."""
     amount, unit_id = _buyable(cat, product_id, amount, unit_id)
     key = str(recipe_id)
     for row, add in _convertible_rows(conn, cat, product_id, amount, unit_id):
@@ -182,6 +183,8 @@ def top_up_recipe_need(
         if share <= shares[key] + 1e-9:
             return False
         others = max(0.0, float(row["amount"]) - shares[key])
+        if row["unit_id"] is None:  # retail packages: buy whole ones
+            share = math.ceil(others + share - 1e-9) - others
         shares[key] = round(share, 3)
         conn.execute(
             "UPDATE shopping_list SET amount = ?, recipe_shares = ? WHERE id = ?",
