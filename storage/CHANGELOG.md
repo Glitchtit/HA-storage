@@ -1,3 +1,10 @@
+## 0.31.19
+
+- Recipes: editing a recipe's shopping row to another unit (4 dl to 400 ml) no longer makes the next push for more servings add the wrong amount; a top-up on a package row rounds up to whole packages
+- Shopping list: undoing a purchase puts a recipe row back with each recipe's share, so pushing one of its recipes again for more servings tops it up instead of adding nothing
+- The product editor shows why Storage refused a save, e.g. a parent that would form a loop, instead of "Could not save changes"
+- Using part of a pack by hand, by voice or from the Stock app marks that pack opened, the same as cooking does
+
 ## 0.31.18
 
 - Recipes: a recipe name with a comma no longer doubles amounts on the shopping list or stops another recipe from being added
