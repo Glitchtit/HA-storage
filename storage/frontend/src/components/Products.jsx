@@ -30,6 +30,7 @@ import { deleteConfirmMessage } from '../deleteConfirm';
 import { formatDateTime } from '../datetime';
 import { fmtQty } from '../quantity.js';
 import { visibleProducts } from '../visibleProducts.js';
+import { errorText } from '../errorText.js';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
 
@@ -525,7 +526,7 @@ function CreateModal({ onClose, onCreated, groups, locations, units, products })
     } catch (err) {
       console.error('Create product failed', err);
       if (uploaded) deleteProductImage(uploaded).catch(() => {});
-      setError('Could not save the product. Please try again.');
+      setError(errorText(err, 'Could not save the product. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -952,7 +953,7 @@ function DetailPanel({ product, groups, locations, units, products, onClose, onS
     } catch (err) {
       console.error('Update product failed', err);
       if (uploaded) deleteProductImage(uploaded).catch(() => {});
-      setError('Could not save changes. Please try again.');
+      setError(errorText(err, 'Could not save changes. Please try again.'));
     } finally {
       setSaving(false);
     }
