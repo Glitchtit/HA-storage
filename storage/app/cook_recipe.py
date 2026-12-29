@@ -24,6 +24,15 @@ from routers.history import log_event
 log = logging.getLogger(__name__)
 
 
+def opened_after_use(opened: float, new_amount: float, *, package: bool) -> float:
+    """The opened share of a lot left at `new_amount`: never more than the
+    lot, and a retail pack left partly used counts as one opened pack."""
+    opened = min(opened, new_amount)
+    if package and abs(new_amount - round(new_amount)) > 1e-6:
+        opened = max(opened, min(1.0, new_amount))
+    return opened
+
+
 def _deduct(conn, lot: dict, take: float, *, package: bool) -> None:
     """Remove `take` (in the lot's unit) from one lot and keep the cached lot
     dict in sync so later ingredients in the same cook see the new amount."""
@@ -32,9 +41,7 @@ def _deduct(conn, lot: dict, take: float, *, package: bool) -> None:
         conn.execute("DELETE FROM stock WHERE id = ?", (lot["id"],))
         lot["amount"] = 0.0
         return
-    opened = min(float(lot["amount_opened"] or 0), new_amount)
-    if package and abs(new_amount - round(new_amount)) > 1e-6:
-        opened = max(opened, min(1.0, new_amount))
+    opened = opened_after_use(float(lot["amount_opened"] or 0), new_amount, package=package)
     conn.execute(
         "UPDATE stock SET amount = ?, amount_opened = ? WHERE id = ?",
         (new_amount, opened, lot["id"]),
