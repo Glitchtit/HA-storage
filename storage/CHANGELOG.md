@@ -1,3 +1,7 @@
+## 0.31.21
+
+- Locations and the shopping list show why Storage refused a change, e.g. a location name that is already taken, instead of a fixed "failed" message
+
 ## 0.31.20
 
 - Backups: Home Assistant now stops Storage briefly while it backs it up and starts it again afterwards, so the database in a backup is always complete. Stock, Recipe, Scraper and Print cannot reach Storage during that time.
