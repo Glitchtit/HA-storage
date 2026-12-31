@@ -1,3 +1,7 @@
+## 0.31.20
+
+- Backups: Home Assistant now stops Storage briefly while it backs it up and starts it again afterwards, so the database in a backup is always complete. Stock, Recipe, Scraper and Print cannot reach Storage during that time.
+
 ## 0.31.19
 
 - Recipes: editing a recipe's shopping row to another unit (4 dl to 400 ml) no longer makes the next push for more servings add the wrong amount; a top-up on a package row rounds up to whole packages
