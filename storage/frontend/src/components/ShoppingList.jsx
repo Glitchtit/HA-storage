@@ -9,6 +9,7 @@ import {
   getUnits,
   getRecipes,
 } from '../api';
+import { errorText } from '../errorText.js';
 import { searchEdited, shoppingQty, unitForProduct } from '../shoppingForm';
 
 export default function ShoppingList() {
@@ -105,7 +106,7 @@ export default function ShoppingList() {
       setShowForm(false);
       await fetchAll();
     } catch (e) {
-      setError('Failed to add item');
+      setError(errorText(e, 'Failed to add item'));
       console.error(e);
     } finally {
       setSubmitting(false);
@@ -117,7 +118,7 @@ export default function ShoppingList() {
       await updateShoppingItem(item.id, { done: !item.done });
       setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)));
     } catch (e) {
-      setError('Update failed');
+      setError(errorText(e, 'Update failed'));
       console.error(e);
     }
   };
@@ -127,7 +128,7 @@ export default function ShoppingList() {
       await deleteShoppingItem(id);
       setItems((prev) => prev.filter((i) => i.id !== id));
     } catch (e) {
-      setError('Delete failed');
+      setError(errorText(e, 'Delete failed'));
       console.error(e);
     }
   };
@@ -138,7 +139,7 @@ export default function ShoppingList() {
       await clearDoneShopping();
       setItems((prev) => prev.filter((i) => !i.done));
     } catch (e) {
-      setError('Failed to clear done items');
+      setError(errorText(e, 'Failed to clear done items'));
       console.error(e);
     }
   };

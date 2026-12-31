@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getLocations, createLocation, deleteLocation } from '../api';
+import { errorText } from '../errorText.js';
 
 export default function Locations() {
   const [locations, setLocations] = useState([]);
@@ -26,8 +27,8 @@ export default function Locations() {
       setName('');
       setDescription('');
       await load();
-    } catch {
-      setError('Failed to add location');
+    } catch (err) {
+      setError(errorText(err, 'Failed to add location'));
     }
   };
 
@@ -38,7 +39,7 @@ export default function Locations() {
       await deleteLocation(id);
       await load();
     } catch (err) {
-      setError(err?.response?.data?.detail || 'Delete failed');
+      setError(errorText(err, 'Delete failed'));
     }
   };
 
