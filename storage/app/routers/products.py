@@ -194,15 +194,19 @@ def _subtree_fields(cat: Catalog, product_id: int) -> dict:
 
 @router.get("/products/lookup", response_model=ProductLookup)
 def lookup_product(name: str = Query(..., min_length=1)):
-    """The product a spoken or typed name means (voice adds, spec §5.1): a
-    concept by alias or exact name first, so "maito" is the concept and the
-    shopping list shows the usual SKU as its buy hint; else the one active
-    product with exactly this name. Names are compared normalized (case,
-    accents, punctuation). No match: product is null."""
+    """The product a spoken or typed name means (voice adds, spec §5.1): an
+    active concept by alias or exact name first, so "maito" is the concept
+    and the shopping list shows the usual SKU as its buy hint; else the one
+    active product with exactly this name. Names are compared normalized
+    (case, accents, punctuation). No match: product is null."""
     from concepts import find_concept, norm
 
     conn = _get_db()
     pid = find_concept(conn, name)
+    if pid is not None and not conn.execute(
+        "SELECT active FROM products WHERE id = ?", (pid,)
+    ).fetchone()["active"]:
+        pid = None  # a retired concept: fall through to the active-name search
     if pid is None:
         key = norm(name)
         same = [r["id"] for r in conn.execute("SELECT id, name FROM products WHERE active = 1").fetchall()

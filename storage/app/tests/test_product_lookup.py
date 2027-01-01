@@ -55,6 +55,15 @@ class TestLookup:
         assert _lookup("lopetettu tuote l5") is None
         assert _lookup("ei tällaista l5") is None
 
+    def test_an_inactive_concept_is_skipped(self):
+        _mk("Kaurajuoma l7", kind="concept", active=False)
+        assert _lookup("kaurajuoma l7") is None
+
+    def test_an_inactive_concept_does_not_hide_an_active_sku(self):
+        _mk("Kaurajuoma l8", kind="concept", active=False)
+        sku = _mk("Kaurajuoma l8")
+        assert _lookup("kaurajuoma l8") == sku
+
 
 def test_renaming_a_product_renames_its_shopping_rows():
     pid = _mk("vanha nimi l6", kind="concept")
