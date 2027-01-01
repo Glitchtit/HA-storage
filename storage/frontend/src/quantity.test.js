@@ -20,3 +20,8 @@ test('whole numbers print without a separator', () => {
 test('a missing amount reads as zero', () => {
   assert.equal(fmtQty(null), '0');
 });
+
+test('small fractions are rounded to two decimals', () => {
+  assert.equal(fmtQty(0.06666666666666667), '0,07');
+  assert.equal(fmtQty(0.3666666666666667), '0,37');
+});
