@@ -83,6 +83,15 @@ def test_consume_half_a_pack_marks_it_opened():
     assert _lots(pid) == [(1.5, 1.0)]
 
 
+def test_finishing_the_opened_half_pack_leaves_the_rest_unopened():
+    # Regression of WRE-1251: the finished half pack must not stay marked opened.
+    pid = _pack_product("lot-integrity finishing a half pack")
+    _post("/api/stock/add", product_id=pid, amount=2)
+    _post("/api/stock/consume", product_id=pid, amount=0.5)
+    _post("/api/stock/consume", product_id=pid, amount=0.5)
+    assert _lots(pid) == [(1.0, 0.0)]
+
+
 def test_consume_a_whole_pack_leaves_the_rest_unopened():
     pid = _pack_product("lot-integrity whole pack")
     _post("/api/stock/add", product_id=pid, amount=2)
