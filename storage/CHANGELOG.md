@@ -1,3 +1,11 @@
+## 0.31.22
+
+- Stock: using up the opened half of a pack, by hand or by cooking, no longer leaves the next sealed pack marked opened
+- History and the Dashboard round amounts like the stock page, instead of showing numbers such as 0.06666666666666667
+- Voice and Home Assistant's to-do list no longer add a retired generic item; they look for an active product instead
+- Units and Groups show why Storage refused a change instead of a fixed "failed" message; a new unit needs an abbreviation
+- Recipes: "ps" (pussi) and "ruokalusikallista"/"teelusikallista" are read as units, so those lines no longer arrive as pieces needing review
+
 ## 0.31.21
 
 - Locations and the shopping list show why Storage refused a change, e.g. a location name that is already taken, instead of a fixed "failed" message
