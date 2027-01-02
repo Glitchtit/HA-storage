@@ -342,7 +342,7 @@ export default function Dashboard() {
                         </div>
                       </td>
                       <td className="px-4 py-2 text-right text-gray-100 font-mono">
-                        {item.total_amount}
+                        {fmtQty(item.total_amount)}
                       </td>
                       <td className="px-4 py-2 text-right text-gray-400">
                         {item.event_count}
@@ -382,7 +382,7 @@ export default function Dashboard() {
                       {formatDateTime(e.created_at)}
                     </td>
                     <td className="px-4 py-2 text-gray-100">{e.product_name}</td>
-                    <td className="px-4 py-2 text-right text-gray-100 font-mono">{e.amount}</td>
+                    <td className="px-4 py-2 text-right text-gray-100 font-mono">{fmtQty(e.amount)}</td>
                   </tr>
                 ))}
               </tbody>

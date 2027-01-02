@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getProductGroups, createProductGroup, deleteProductGroup } from '../api';
+import { errorText } from '../errorText.js';
 
 export default function Groups() {
   const [groups, setGroups] = useState([]);
@@ -26,8 +27,8 @@ export default function Groups() {
       setName('');
       setDescription('');
       await load();
-    } catch {
-      setError('Failed to add product group');
+    } catch (err) {
+      setError(errorText(err, 'Failed to add product group'));
     }
   };
 

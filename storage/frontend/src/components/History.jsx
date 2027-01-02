@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { getHistory, getProducts, deleteHistoryEntry } from '../api';
 import { formatDateTime } from '../datetime';
+import { fmtQty } from '../quantity.js';
 
 const EVENT_META = {
   purchase: { label: 'Purchase', emoji: '🛒', cls: 'bg-emerald-500/20 text-emerald-400' },
@@ -166,7 +167,7 @@ export default function History() {
                       </span>
                     </td>
                     <td className="px-4 py-2 text-gray-100 font-medium">{name}</td>
-                    <td className="px-4 py-2 text-right text-gray-100 font-mono">{e.amount}</td>
+                    <td className="px-4 py-2 text-right text-gray-100 font-mono">{fmtQty(e.amount)}</td>
                     <td className="px-4 py-2 text-gray-400">{e.note || '—'}</td>
                     <td className="px-2 py-2 text-right">
                       <button

@@ -8,6 +8,7 @@ import {
   deleteConversion,
   getProducts,
 } from '../api';
+import { errorText } from '../errorText.js';
 
 export default function Units() {
   const [units, setUnits] = useState([]);
@@ -52,8 +53,8 @@ export default function Units() {
       setAbbreviation('');
       setNamePlural('');
       await load();
-    } catch {
-      setError('Failed to add unit');
+    } catch (err) {
+      setError(errorText(err, 'Failed to add unit'));
     }
   };
 
@@ -63,8 +64,8 @@ export default function Units() {
     try {
       await deleteUnit(id);
       await load();
-    } catch {
-      setError('Unit is used by products and cannot be deleted');
+    } catch (err) {
+      setError(errorText(err, 'Unit is used by products and cannot be deleted'));
     }
   };
 
@@ -84,8 +85,8 @@ export default function Units() {
       setFactor('');
       setProductId('');
       await load();
-    } catch {
-      setError('Failed to add conversion');
+    } catch (err) {
+      setError(errorText(err, 'Failed to add conversion'));
     }
   };
 
@@ -95,8 +96,8 @@ export default function Units() {
     try {
       await deleteConversion(id);
       await load();
-    } catch {
-      setError('Failed to delete conversion');
+    } catch (err) {
+      setError(errorText(err, 'Failed to delete conversion'));
     }
   };
 
@@ -169,6 +170,7 @@ export default function Units() {
             <input
               value={abbreviation}
               onChange={(e) => setAbbreviation(e.target.value)}
+              required
               className="bg-gray-700 border border-gray-600 text-gray-100 placeholder-gray-500 focus:ring-2 focus:ring-emerald-500 focus:outline-none rounded-lg px-2 py-1 text-sm w-24"
             />
           </div>

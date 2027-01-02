@@ -114,6 +114,16 @@ class TestNormalizeUnitText:
     def test_unknown(self, text):
         assert normalize_unit_text(text) is None
 
+    @pytest.mark.parametrize("text,expected", [
+        ("ps", ("pss", 1.0)),
+        ("ruokalusikallinen", ("rkl", 1.0)),
+        ("ruokalusikallista", ("rkl", 1.0)),
+        ("teelusikallinen", ("tl", 1.0)),
+        ("teelusikallista", ("tl", 1.0)),
+    ])
+    def test_ps_and_spoon_long_forms(self, text, expected):
+        assert normalize_unit_text(text) == expected
+
 
 class TestFormatQty:
     @pytest.mark.parametrize("amount,unit,text", [

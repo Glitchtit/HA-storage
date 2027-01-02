@@ -85,6 +85,17 @@ class TestCookSubtree:
         assert abs(body["shortfall_added"][0]["amount"] - 100) < 1e-6
         assert _lots(sku) == []
 
+    def test_finishing_a_half_pack_leaves_the_rest_unopened(self):
+        cat = _mk("maito-c9", unit="dl", kind="concept")
+        sku = _mk("Maito 1l c9", parent_id=cat, content_amount=1, content_unit_id=_u("l"))
+        client.post("/api/stock/add", json={"product_id": sku, "amount": 2})
+        # 5 dl of 1 litre is half a pack, so two cooks finish that pack.
+        _cook([(cat, 5, "dl")])
+        _cook([(cat, 5, "dl")])
+        assert len(_lots(sku)) == 1
+        assert _lots(sku)[0]["amount"] == 1.0
+        assert _lots(sku)[0]["amount_opened"] == 0.0
+
     def test_unconvertible_stock_is_reported_not_deducted(self):
         cat = _mk("mysteeri-c5", unit="dl", kind="concept")
         sku = _mk("Mysteeri ilman kokoa c5", parent_id=cat)
